@@ -1,0 +1,5 @@
+# Large, regenerable outputs: adapter weights, SGLD draws and frozen-model features.
+# Evaluation .npz/.json files, metrics and manifests are small enough to keep.
+*.safetensors
+Results/last_layer/*/features.npz
+Results/last_layer/*/reference_*.npz

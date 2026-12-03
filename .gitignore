@@ -226,3 +226,6 @@ __marimo__/
 *.fls
 *.out
 *.synctex.gz
+
+# Separate environment for the LLM course project (torch, transformers, peft)
+.venv-llm/

@@ -1,0 +1,24 @@
+# Course project (LLM calibration with Bayesian LoRA). Kept separate from the root
+# requirements.txt so the repository's CI does not install torch.
+#
+# Versions resolved on 2 December 2026 in .venv-llm (Python 3.12):
+#   uv pip install --python .venv-llm/bin/python -r Project/requirements.txt \
+#       --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+#
+# GPU machines: install the CUDA build of the SAME torch version instead of the CPU build, e.g.
+#   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cu128
+# (pick the cuXXX index matching the machine's driver), then the rest of this file without the
+# "+cpu" line.
+
+torch==2.15.0+cpu
+transformers==5.25.1
+peft==0.22.0
+datasets==5.2.0
+accelerate==1.16.0
+huggingface_hub==2.5.0
+tokenizers==0.23.3
+safetensors==0.8.0
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2
+pytest==9.2.0

@@ -1,0 +1,1255 @@
+{
+ "meta": {
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "model_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "dtype": "float32",
+  "device": "cpu",
+  "device_name": "x86_64",
+  "torch": "2.15.0+cpu",
+  "transformers": "5.25.1",
+  "dataset": {
+   "dataset": "openbookqa",
+   "repo": "allenai/openbookqa",
+   "config": "main",
+   "split": "test",
+   "revision": "388097ea7776314e93a529163e0fea805b8a6454",
+   "fingerprint": "6ab147ba0552ca72",
+   "n_rows": 500,
+   "n_items": 500,
+   "filtered": [],
+   "modified": []
+  },
+  "subset": 100,
+  "subset_seed": 546,
+  "label_token_ids": [
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39
+  ],
+  "chat_template_sha": "cd8e9439f0570856",
+  "example_prompt": "<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n<|im_start|>user\nAnswer the following multiple-choice question.\n\nQuestion: There is most likely going to be fog around:\nA. a tundra\nB. a marsh\nC. a desert\nD. the plains\n\nRespond with only the letter of the correct answer (A, B, C, D).<|im_end|>\n<|im_start|>assistant\n",
+  "max_prompt_tokens": 120,
+  "mean_prompt_tokens": 92.55,
+  "batch_size": 8,
+  "wall_seconds": 43.432053881988395,
+  "peak_memory_mb": 2938.09765625
+ },
+ "summary": {
+  "n": 100,
+  "accuracy": 0.51,
+  "nll": 1.2577395620584446,
+  "brier": 0.6701628711366743,
+  "ece": 0.11668168842792515,
+  "aurc": 0.41629888720812225,
+  "mean_confidence": 0.5523500096797943,
+  "selective_error@0.8": 0.475,
+  "selective_error@0.9": 0.4888888888888889
+ },
+ "per_question": [
+  {
+   "uid": "openbookqa/1129",
+   "hash": "030b58d8e4c6e378",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.3358103,
+    0.34112,
+    0.1022746,
+    0.2207951
+   ]
+  },
+  {
+   "uid": "openbookqa/7-1140",
+   "hash": "f7502d102d854eda",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.50869,
+    0.2127244,
+    0.1559772,
+    0.1226083
+   ]
+  },
+  {
+   "uid": "openbookqa/9-937",
+   "hash": "fbaccea613e54ee1",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.5302522,
+    0.346301,
+    0.0549959,
+    0.0684508
+   ]
+  },
+  {
+   "uid": "openbookqa/9-163",
+   "hash": "731488b54123f26d",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.6377602,
+    0.1307144,
+    0.110022,
+    0.1215034
+   ]
+  },
+  {
+   "uid": "openbookqa/889",
+   "hash": "d1f54e6835ac7ba0",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.5390951,
+    0.1978237,
+    0.0967326,
+    0.1663487
+   ]
+  },
+  {
+   "uid": "openbookqa/530",
+   "hash": "30000e1834ec81c2",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3123056,
+    0.0174896,
+    0.2003867,
+    0.4698181
+   ]
+  },
+  {
+   "uid": "openbookqa/8-41",
+   "hash": "47ccb0570c24348d",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.7522706,
+    0.0504045,
+    0.015827,
+    0.1814979
+   ]
+  },
+  {
+   "uid": "openbookqa/9-540",
+   "hash": "5b4cf5a843fc064f",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.1663731,
+    0.2359295,
+    0.2685698,
+    0.3291276
+   ]
+  },
+  {
+   "uid": "openbookqa/266",
+   "hash": "9cecdaffc3204443",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.4356577,
+    0.4931999,
+    0.031625,
+    0.0395175
+   ]
+  },
+  {
+   "uid": "openbookqa/1309",
+   "hash": "5d2331cbe7163bdf",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.0669173,
+    0.440776,
+    0.1357242,
+    0.3565824
+   ]
+  },
+  {
+   "uid": "openbookqa/7-52",
+   "hash": "a85dfbb399427882",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.3295478,
+    0.123042,
+    0.2211222,
+    0.326288
+   ]
+  },
+  {
+   "uid": "openbookqa/1835",
+   "hash": "b82a5fac68b5b9c7",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.6568303,
+    0.1434348,
+    0.0658156,
+    0.1339195
+   ]
+  },
+  {
+   "uid": "openbookqa/695",
+   "hash": "b1c4ecd1edeb75be",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3743499,
+    0.0657789,
+    0.0496885,
+    0.5101827
+   ]
+  },
+  {
+   "uid": "openbookqa/508",
+   "hash": "aacc394158258fe0",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.1895939,
+    0.3567697,
+    0.1431583,
+    0.3104781
+   ]
+  },
+  {
+   "uid": "openbookqa/1674",
+   "hash": "990400a8d9bdeb12",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.5078031,
+    0.1863996,
+    0.0586369,
+    0.2471603
+   ]
+  },
+  {
+   "uid": "openbookqa/7-671",
+   "hash": "1b682f97b70fb0c3",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.2357022,
+    0.3579199,
+    0.1333498,
+    0.273028
+   ]
+  },
+  {
+   "uid": "openbookqa/1272",
+   "hash": "956740681d8d2d2e",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.5738631,
+    0.0998517,
+    0.1113954,
+    0.2148898
+   ]
+  },
+  {
+   "uid": "openbookqa/648",
+   "hash": "665fd383509252f6",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.0087405,
+    0.9853495,
+    0.0018088,
+    0.0041012
+   ]
+  },
+  {
+   "uid": "openbookqa/9-1139",
+   "hash": "f708c306c1364e1e",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3870243,
+    0.288242,
+    0.1498858,
+    0.1748479
+   ]
+  },
+  {
+   "uid": "openbookqa/44",
+   "hash": "e18081d442ebc99d",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.1881266,
+    0.0396686,
+    0.0383873,
+    0.7338175
+   ]
+  },
+  {
+   "uid": "openbookqa/429",
+   "hash": "edb491b0afc842fc",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.439219,
+    0.170294,
+    0.1583659,
+    0.2321211
+   ]
+  },
+  {
+   "uid": "openbookqa/7-725",
+   "hash": "4f14bdf4b36c0590",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.2651152,
+    0.4201852,
+    0.120442,
+    0.1942575
+   ]
+  },
+  {
+   "uid": "openbookqa/1300",
+   "hash": "ac68579fab522a29",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.1453417,
+    0.2131165,
+    0.2626497,
+    0.3788921
+   ]
+  },
+  {
+   "uid": "openbookqa/9-988",
+   "hash": "7a6d9f7af65d767e",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.4265699,
+    0.4156002,
+    0.0875308,
+    0.070299
+   ]
+  },
+  {
+   "uid": "openbookqa/9-199",
+   "hash": "dcf673155fb201fb",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.66068,
+    0.0844589,
+    0.0658134,
+    0.1890477
+   ]
+  },
+  {
+   "uid": "openbookqa/767",
+   "hash": "57b0e2784b5ec23f",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2070361,
+    0.0755275,
+    0.0696864,
+    0.64775
+   ]
+  },
+  {
+   "uid": "openbookqa/28",
+   "hash": "f152c83e4e095117",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.0846236,
+    0.0122518,
+    0.8396733,
+    0.0634513
+   ]
+  },
+  {
+   "uid": "openbookqa/7-807",
+   "hash": "b37d0d63b3d3a447",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.2543473,
+    0.5568781,
+    0.0622723,
+    0.1265023
+   ]
+  },
+  {
+   "uid": "openbookqa/9-110",
+   "hash": "41ebc8ac2675bef2",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.5053937,
+    0.2642069,
+    0.0515835,
+    0.178816
+   ]
+  },
+  {
+   "uid": "openbookqa/9-774",
+   "hash": "a884b111960ef492",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.1378678,
+    0.3376291,
+    0.1888229,
+    0.3356803
+   ]
+  },
+  {
+   "uid": "openbookqa/1955",
+   "hash": "3fe68d2f25a7f515",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.3065483,
+    0.4872722,
+    0.1220193,
+    0.0841601
+   ]
+  },
+  {
+   "uid": "openbookqa/9-674",
+   "hash": "af9f349fabc61ed7",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.1567606,
+    0.5402337,
+    0.1511373,
+    0.1518684
+   ]
+  },
+  {
+   "uid": "openbookqa/898",
+   "hash": "1acb3481ac4917a6",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2633561,
+    0.4096997,
+    0.073089,
+    0.2538552
+   ]
+  },
+  {
+   "uid": "openbookqa/473",
+   "hash": "c36e0c2a1ab0fc89",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.288139,
+    0.4187993,
+    0.1332089,
+    0.1598528
+   ]
+  },
+  {
+   "uid": "openbookqa/9-32",
+   "hash": "27a418704010ccd4",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.5509956,
+    0.3005841,
+    0.0864268,
+    0.0619934
+   ]
+  },
+  {
+   "uid": "openbookqa/8-304",
+   "hash": "030d3b3a0ed7af27",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2077544,
+    0.1465012,
+    0.1198333,
+    0.5259112
+   ]
+  },
+  {
+   "uid": "openbookqa/785",
+   "hash": "ed7cc5a7ed83c056",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2711973,
+    0.2288594,
+    0.053158,
+    0.4467852
+   ]
+  },
+  {
+   "uid": "openbookqa/1231",
+   "hash": "1e2d41ef14578050",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.1206922,
+    0.5851234,
+    0.1467723,
+    0.147412
+   ]
+  },
+  {
+   "uid": "openbookqa/810",
+   "hash": "cded92e9bed577d3",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.0761802,
+    0.5704736,
+    0.176711,
+    0.1766352
+   ]
+  },
+  {
+   "uid": "openbookqa/7-445",
+   "hash": "36f58d9b2da0a4d7",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.2366351,
+    0.3925871,
+    0.1009893,
+    0.2697885
+   ]
+  },
+  {
+   "uid": "openbookqa/7-333",
+   "hash": "94d84f94c3834b86",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.1770362,
+    0.6150525,
+    0.1077802,
+    0.1001311
+   ]
+  },
+  {
+   "uid": "openbookqa/7-160",
+   "hash": "745d0e197ea654db",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3121552,
+    0.464468,
+    0.0499576,
+    0.1734194
+   ]
+  },
+  {
+   "uid": "openbookqa/1942",
+   "hash": "e2d4d79f93007c05",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.3188646,
+    0.4496832,
+    0.1157826,
+    0.1156696
+   ]
+  },
+  {
+   "uid": "openbookqa/9-597",
+   "hash": "8826d57e11f07120",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.1717563,
+    0.8150622,
+    0.0074953,
+    0.0056862
+   ]
+  },
+  {
+   "uid": "openbookqa/9-35",
+   "hash": "e7a14d16498cd51f",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.1460925,
+    0.1468263,
+    0.3517998,
+    0.3552813
+   ]
+  },
+  {
+   "uid": "openbookqa/1161",
+   "hash": "e5da94b57cb4c871",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.0746229,
+    0.5258147,
+    0.2916591,
+    0.1079033
+   ]
+  },
+  {
+   "uid": "openbookqa/9-440",
+   "hash": "dd72f0eff06156e2",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.1204177,
+    0.0478788,
+    0.1200121,
+    0.7116914
+   ]
+  },
+  {
+   "uid": "openbookqa/9-528",
+   "hash": "3279f0aa9962beb4",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.7027881,
+    0.1053308,
+    0.0480991,
+    0.1437819
+   ]
+  },
+  {
+   "uid": "openbookqa/7-1108",
+   "hash": "ab07e580d6d7b90b",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.7850864,
+    0.1210024,
+    0.0531409,
+    0.0407704
+   ]
+  },
+  {
+   "uid": "openbookqa/8-57",
+   "hash": "dbcdb742123de659",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.2291533,
+    0.587102,
+    0.0994096,
+    0.084335
+   ]
+  },
+  {
+   "uid": "openbookqa/9-1186",
+   "hash": "cf505ef6ba25e80d",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.2146929,
+    0.6340567,
+    0.0809634,
+    0.0702871
+   ]
+  },
+  {
+   "uid": "openbookqa/7-1018",
+   "hash": "90bb784cc50f2b9b",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.4571217,
+    0.1354149,
+    0.0700531,
+    0.3374103
+   ]
+  },
+  {
+   "uid": "openbookqa/7-163",
+   "hash": "3076365bd3c4058a",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2300457,
+    0.7126024,
+    0.0221668,
+    0.0351852
+   ]
+  },
+  {
+   "uid": "openbookqa/9-431",
+   "hash": "d234cbb3734bcf22",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.0015096,
+    0.9982848,
+    0.0001079,
+    9.78e-05
+   ]
+  },
+  {
+   "uid": "openbookqa/226",
+   "hash": "9ca4d463215d77d0",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.4299235,
+    0.25363,
+    0.1248215,
+    0.1916249
+   ]
+  },
+  {
+   "uid": "openbookqa/7-459",
+   "hash": "4e79504ab760765c",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.1593532,
+    0.0444129,
+    0.0765954,
+    0.7196385
+   ]
+  },
+  {
+   "uid": "openbookqa/9-181",
+   "hash": "0cc6a07acd91bf26",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.5485224,
+    0.2568642,
+    0.0317369,
+    0.1628766
+   ]
+  },
+  {
+   "uid": "openbookqa/474",
+   "hash": "3b3a4fcc6ee6f8a1",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.3709131,
+    0.1380292,
+    0.0637075,
+    0.4273501
+   ]
+  },
+  {
+   "uid": "openbookqa/7-736",
+   "hash": "09db78b9ba00a997",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2634852,
+    0.5332628,
+    0.0211788,
+    0.1820731
+   ]
+  },
+  {
+   "uid": "openbookqa/8-186",
+   "hash": "941dbb1c6b27e3a3",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.6865257,
+    0.0856259,
+    0.0798362,
+    0.1480121
+   ]
+  },
+  {
+   "uid": "openbookqa/8-367",
+   "hash": "a5449348db6f5fd1",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.0548971,
+    0.2160945,
+    0.2075712,
+    0.5214371
+   ]
+  },
+  {
+   "uid": "openbookqa/1047",
+   "hash": "0129f54cf516986a",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.0797151,
+    0.3160984,
+    0.2443547,
+    0.3598319
+   ]
+  },
+  {
+   "uid": "openbookqa/1712",
+   "hash": "ad89ed2868c4b329",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.1259247,
+    0.6800731,
+    0.1491036,
+    0.0448986
+   ]
+  },
+  {
+   "uid": "openbookqa/9-621",
+   "hash": "8e3eda33d8c3be82",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.5244542,
+    0.2211857,
+    0.0347813,
+    0.2195787
+   ]
+  },
+  {
+   "uid": "openbookqa/7-356",
+   "hash": "4b06ca6794ae6f61",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.0054901,
+    0.9939971,
+    0.0002151,
+    0.0002977
+   ]
+  },
+  {
+   "uid": "openbookqa/869",
+   "hash": "07f49df690d05135",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.586769,
+    0.0459109,
+    0.0474281,
+    0.3198921
+   ]
+  },
+  {
+   "uid": "openbookqa/1301",
+   "hash": "918387dbf0c80148",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.6997446,
+    0.0827274,
+    0.0565709,
+    0.1609571
+   ]
+  },
+  {
+   "uid": "openbookqa/7-1062",
+   "hash": "08e58e5b7a79522d",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3819723,
+    0.054887,
+    0.0676669,
+    0.4954737
+   ]
+  },
+  {
+   "uid": "openbookqa/1698",
+   "hash": "9b15072a70d6a3df",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.4428995,
+    0.2486484,
+    0.1343721,
+    0.1740799
+   ]
+  },
+  {
+   "uid": "openbookqa/844",
+   "hash": "5ff332a3ed062247",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.0095385,
+    0.0223723,
+    0.3008629,
+    0.6672263
+   ]
+  },
+  {
+   "uid": "openbookqa/1508",
+   "hash": "628b5aa4adf54e37",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3352735,
+    0.074636,
+    0.1083159,
+    0.4817745
+   ]
+  },
+  {
+   "uid": "openbookqa/9-289",
+   "hash": "b6b3239aba6d1720",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.7286779,
+    0.083283,
+    0.0495191,
+    0.13852
+   ]
+  },
+  {
+   "uid": "openbookqa/7-364",
+   "hash": "0ee49123d61b96be",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.2917969,
+    0.0495962,
+    0.160925,
+    0.4976819
+   ]
+  },
+  {
+   "uid": "openbookqa/8-52",
+   "hash": "49e6bc44af529e72",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.3045208,
+    0.4685639,
+    0.1665171,
+    0.0603983
+   ]
+  },
+  {
+   "uid": "openbookqa/1411",
+   "hash": "a51daf16c60c1d02",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3773957,
+    0.523977,
+    0.0324467,
+    0.0661805
+   ]
+  },
+  {
+   "uid": "openbookqa/9-813",
+   "hash": "a64d18ef68c0349f",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.0887036,
+    0.2900917,
+    0.05985,
+    0.5613548
+   ]
+  },
+  {
+   "uid": "openbookqa/9-686",
+   "hash": "811e7060233b563f",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.3116985,
+    0.5314178,
+    0.0371954,
+    0.1196883
+   ]
+  },
+  {
+   "uid": "openbookqa/9-799",
+   "hash": "8e3690afb8c6c440",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.8950609,
+    0.0524572,
+    0.0197413,
+    0.0327407
+   ]
+  },
+  {
+   "uid": "openbookqa/1954",
+   "hash": "f0bc057761e7b332",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.2552212,
+    0.4810756,
+    0.0333793,
+    0.2303239
+   ]
+  },
+  {
+   "uid": "openbookqa/433",
+   "hash": "41f279d2cb8512fd",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.3037221,
+    0.3909745,
+    0.1162401,
+    0.1890633
+   ]
+  },
+  {
+   "uid": "openbookqa/7-1053",
+   "hash": "6b8d6b0a95af5435",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.4578272,
+    0.4652393,
+    0.0527499,
+    0.0241836
+   ]
+  },
+  {
+   "uid": "openbookqa/7-146",
+   "hash": "20f57ca3ffb6e3d0",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.442744,
+    0.1656207,
+    0.2901394,
+    0.1014959
+   ]
+  },
+  {
+   "uid": "openbookqa/7-386",
+   "hash": "9db0d960d34a9e13",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2014378,
+    0.2124091,
+    0.2082901,
+    0.377863
+   ]
+  },
+  {
+   "uid": "openbookqa/257",
+   "hash": "295451c70a454990",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.1872791,
+    0.7978874,
+    0.0109193,
+    0.0039142
+   ]
+  },
+  {
+   "uid": "openbookqa/7-599",
+   "hash": "2a34bf90003894bd",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.25176,
+    0.2120246,
+    0.0770279,
+    0.4591876
+   ]
+  },
+  {
+   "uid": "openbookqa/8-92",
+   "hash": "e7bf1ae9a7f6b60d",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.3963969,
+    0.0989252,
+    0.1483033,
+    0.3563745
+   ]
+  },
+  {
+   "uid": "openbookqa/57",
+   "hash": "1d04fc0607a29af5",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.4342946,
+    0.0464508,
+    0.0775044,
+    0.4417501
+   ]
+  },
+  {
+   "uid": "openbookqa/605",
+   "hash": "60af1a353889debb",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.3265937,
+    0.3885867,
+    0.0919865,
+    0.1928331
+   ]
+  },
+  {
+   "uid": "openbookqa/9-618",
+   "hash": "a136fe384f63c6e7",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.1459669,
+    0.1753024,
+    0.6134874,
+    0.0652432
+   ]
+  },
+  {
+   "uid": "openbookqa/8-365",
+   "hash": "02836085316fe8ac",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.8100276,
+    0.06124,
+    0.0560171,
+    0.0727153
+   ]
+  },
+  {
+   "uid": "openbookqa/9-916",
+   "hash": "c9bfbf12f902d5a9",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.9593465,
+    0.0299514,
+    0.0077003,
+    0.0030018
+   ]
+  },
+  {
+   "uid": "openbookqa/9-1046",
+   "hash": "62799dbb369e1d28",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.7249919,
+    0.1479225,
+    0.0150108,
+    0.1120747
+   ]
+  },
+  {
+   "uid": "openbookqa/389",
+   "hash": "5b14b353782d493d",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.297381,
+    0.1771133,
+    0.1838816,
+    0.3416241
+   ]
+  },
+  {
+   "uid": "openbookqa/9-1160",
+   "hash": "4481dedab7626b9f",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.5051817,
+    0.1385055,
+    0.1534526,
+    0.2028602
+   ]
+  },
+  {
+   "uid": "openbookqa/162",
+   "hash": "8bd2e524c4eb0107",
+   "label": 2,
+   "n_choices": 4,
+   "probs": [
+    0.4754883,
+    0.1758631,
+    0.1994942,
+    0.1491543
+   ]
+  },
+  {
+   "uid": "openbookqa/1359",
+   "hash": "be99e61d57d79e55",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.3775743,
+    0.4034481,
+    0.0332786,
+    0.185699
+   ]
+  },
+  {
+   "uid": "openbookqa/9-743",
+   "hash": "ebc37c6876332d7b",
+   "label": 0,
+   "n_choices": 4,
+   "probs": [
+    0.3961532,
+    0.3704108,
+    0.0737237,
+    0.1597124
+   ]
+  },
+  {
+   "uid": "openbookqa/9-645",
+   "hash": "0c5e55ba02c422f6",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.1030265,
+    0.0411388,
+    0.0373223,
+    0.8185124
+   ]
+  },
+  {
+   "uid": "openbookqa/7-1186",
+   "hash": "6e782c7ffa0819c7",
+   "label": 3,
+   "n_choices": 4,
+   "probs": [
+    0.2708859,
+    0.154565,
+    0.1333138,
+    0.4412353
+   ]
+  },
+  {
+   "uid": "openbookqa/7-519",
+   "hash": "0897aff57f1c1580",
+   "label": 1,
+   "n_choices": 4,
+   "probs": [
+    0.1216958,
+    0.7020966,
+    0.0775916,
+    0.098616
+   ]
+  }
+ ]
+}
