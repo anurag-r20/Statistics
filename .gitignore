@@ -229,3 +229,6 @@ __marimo__/
 
 # Separate environment for the LLM course project (torch, transformers, peft)
 .venv-llm/
+
+# Downloaded datasets for Assignment 8 (Landsat, MNIST)
+Assignments/Assignment_8/Data/

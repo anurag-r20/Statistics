@@ -1,0 +1,540 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{Figures/}}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{STAT 546 \textbar{} HW8 implementation report \textbar{} Anurag Ramesh}
+\rhead{4 December 2026}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{14pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\newcommand{\E}{\mathbb{E}}
+
+\begin{document}
+
+All code is in \texttt{Scripts/}, one script per question. Q1 and Q2 share \texttt{sparse\_study.py}, Q3 and Q4
+share \texttt{real\_data.py}, and \texttt{data.py} simulates or loads the data. The networks, the prior, the
+training loop and the selection rules are in the root module \path{Sparse_Deep_Learning.py}, which I wrote with
+NumPy. Its gradients agree with finite differences to about $10^{-9}$, and its tests are in
+\path{tests/test_sparse_deep_learning.py}. Each script saves its figure in \texttt{Figures/} and its numbers in
+\texttt{Results/}. Runs for different datasets or random starts ran in parallel processes with one BLAS thread
+each, and CPU times are process times.
+
+\section*{Method. Sparse DNNs with a mixture Gaussian prior}
+
+This is the method of Lecture 16 (Sun, Song and Liang, 2022; Sun, Xiong and Liang, 2021). All four questions use
+it.
+
+\textbf{Network and likelihood.} A network with layer widths $d_0,\dots,d_H$ computes $a_0=x$,
+$z_l=W_l^Ta_{l-1}+b_l$ and $a_l=\psi(z_l)$ for the hidden layers, with output $z_H$. I use $\psi=\tanh$ for the
+simulations and ReLU for the real data. Regression uses $y\sim N(z_H,\sigma^2)$ with $\sigma^2=1$, the true error
+variance in Q1. Binary classification uses $P(y=1)=1/(1+e^{-z_H})$, and multiclass classification uses the softmax
+of $z_H$. Write $\beta$ for all weights and biases and $\ell_n(\beta)$ for the log likelihood of the $n$ training
+observations.
+
+\textbf{Prior and pruning threshold.} Every weight and bias independently has the prior
+\[
+\beta_j\sim(1-\lambda)N(0,\sigma_0^2)+\lambda N(0,\sigma_1^2),\qquad \sigma_0^2\ll\sigma_1^2,
+\]
+a narrow spike and a broad slab. By Bayes' rule the slab probability of a value $b$ has log odds
+\[
+\log\frac{q(b)}{1-q(b)}=\log\frac{\lambda\sigma_0}{(1-\lambda)\sigma_1}+\frac{b^2}{2}\left(\frac1{\sigma_0^2}-\frac1{\sigma_1^2}\right),
+\]
+so $q(b)>1/2$ exactly when $|b|>t$ with
+\[
+t=\sqrt{\frac{2\log\left[(1-\lambda)\sigma_1/(\lambda\sigma_0)\right]}{\sigma_0^{-2}-\sigma_1^{-2}}} .
+\]
+Pruning at $t$ keeps the connections whose estimated inclusion probability exceeds one half, which is the rule
+$\hat\gamma_{0.5}$ of the structure consistency theorem. The code gives $t=0.3015$ and $q(0.2)=0.0745$ for the
+worked example in the study notes ($\lambda=0.1$, $\sigma_0=0.1$, $\sigma_1=1$).
+
+\textbf{Why the prior produces a sparse network.} For $|b|$ well above $t$ the slab term dominates, so
+$-\log p_0(b)\approx-\log\lambda+\frac12\log(2\pi\sigma_1^2)+b^2/(2\sigma_1^2)$, while at $b=0$ the spike term
+dominates and $-\log p_0(0)\approx-\log(1-\lambda)+\frac12\log(2\pi\sigma_0^2)$. A kept connection therefore costs
+\[
+c\approx\log\frac{(1-\lambda)\sigma_1}{\lambda\sigma_0}+\frac{b^2}{2\sigma_1^2}
+\]
+nats more than a pruned one. The first term is a smoothed $L_0$ penalty and the second a ridge penalty. With the
+Q1 values at the end of annealing ($\lambda=10^{-9}$, $\sigma_0^2=10^{-6}$, $\sigma_1^2=0.01$) the $L_0$ part is
+$\log(10^9\times100)=25.3$ nats, so at the posterior mode a connection survives only if it lowers the residual sum
+of squares by about $2c\approx51$, or the training MSE by about 0.05 at $n=1000$. The prior gradient is
+$\frac{d}{db}\log p_0(b)=-b\left[q(b)/\sigma_1^2+(1-q(b))/\sigma_0^2\right]$. Spike weights are pulled to zero
+hard and slab weights only lightly, so a small $\sigma_1^2$ is what moves unneeded weights into the spike in the
+first place.
+
+\textbf{Training.} The loss per observation is
+\[
+L(\beta)=-\frac1n\ell_n(\beta)-\frac{\eta}{n}\log p_0(\beta)+\frac{w}{2}\|\beta\|^2,
+\]
+where $\eta\in[0,1]$ is the prior weight ($\eta=1$ gives the posterior) and $w$ is an optional plain weight decay.
+With minibatch gradient $\hat\nabla L$, learning rate $\epsilon$, momentum $m$ and temperature $\tau$, one step is
+\[
+\boxed{\;v\leftarrow mv-\epsilon\hat\nabla L(\beta)+N\!\left(0,\tfrac{2(1-m)\epsilon\tau}{n}I\right),\qquad \beta\leftarrow\beta+v\;}
+\]
+With $\tau=0$ this is SGD with momentum. With $\tau>0$ it is SGHMC (Chen, Fox and Guestrin, 2014) for the density
+proportional to $\exp\{-nL(\beta)/\tau\}$, in the parameterisation of HW7 with learning rate $\epsilon\tau/n$,
+friction $1-m$ and no gradient-noise correction. A test checks that with $\tau=1$ and the full batch it reproduces
+the exact posterior variances of a Bayesian linear regression. The spike adds curvature $\eta/(n\sigma_0^2)$ to $L$,
+and heavy-ball momentum is stable only if $\epsilon\eta/(n\sigma_0^2)<2(1+m)$. The code refuses a step that breaks
+this.
+
+\textbf{Algorithm II, prior annealing.} The steps, following Sun, Xiong and Liang (2021), are (i) train an over-parameterised
+network with $\eta=0$; (ii) raise $\eta$ linearly to 1, then lower the spike variance $\sigma_0^2$ linearly to its
+final value, while injecting SGHMC noise at temperature $\tau$, and finally cool $\tau$; (iii) prune at the
+threshold $t$ of the final prior; (iv) refine the kept weights with the zero pattern fixed and no prior. The
+argument for it is that a network with a hidden layer wider than $n$ has no bad local minima (condition (S*) of the
+lecture, from Nguyen and Hein, 2017), and introducing the prior slowly from such a fit keeps the path away from local traps.
+
+\textbf{Algorithm I, BIC over random starts.} Following Sun, Song and Liang (2022), I train a small network under a
+fixed prior from $R$ random starts, prune each at $t$, refine the kept weights (prior kept, as in the authors'
+code), and keep the network with the smallest
+$\mathrm{BIC}=-2\ell_n(\hat\beta)+k\log n$, where $k$ counts the nonzero weights and biases. For regression I
+profile $\sigma^2$ out, $\hat\sigma^2=\mathrm{RSS}/n$, and count it in $k$. The lecture suggests BIC in place of the
+Laplace evidence once the network is large.
+
+\textbf{Variable selection.} Input $x_j$ is selected when some path of nonzero weights joins it to the output. The
+code finds these inputs by marking the output units live and moving back one layer at a time, a unit being live
+when a nonzero weight joins it to a live unit. This is stricter than asking only for a nonzero first-layer weight,
+since a first-layer weight into a unit with no outgoing weights does not affect the prediction. With $\hat S_k$
+the set selected on dataset $k$ and $S^*$ the true set, I report the mean $|\hat S|$, the number of datasets with
+$\hat S_k=S^*$, the false selection rate $\mathrm{FSR}=\sum_k|\hat S_k\setminus S^*|/\sum_k|\hat S_k|$ and the
+negative selection rate $\mathrm{NSR}=\sum_k|S^*\setminus\hat S_k|/\sum_k|S^*|$.
+
+\newpage
+\section*{Q1. Variable selection in a nonlinear regression}
+
+\subsection*{Data and settings}
+
+I simulated 10 datasets from
+$y=5x_2/(1+x_1^2)+5\sin(x_3x_4)+2x_5+0\cdot x_6+\dots+0\cdot x_{10}+\epsilon$ with independent $N(0,1)$
+inputs and errors. Each has $n=1000$ training observations and an independent test set of 1000, used only to
+measure prediction. The true set is $S^*=\{1,\dots,5\}$, and a perfect fit has test MSE 1, the error variance. A
+separate pilot dataset, not part of the study, was used to choose the settings below. The authors used
+$n=10{,}000$ and $p=2000$, so some of their settings needed changing.
+
+\begin{center}
+\small
+\begin{tabular}{p{2.6cm}p{6.6cm}p{6.1cm}}
+\toprule
+ & \textbf{Algorithm II (prior annealing)} & \textbf{Algorithm I (BIC over starts)} \\
+\midrule
+Network & 10-1000-100-10-1, tanh, 112{,}121 parameters & 10-6-4-3-1, tanh, 113 parameters \\
+Prior & $\lambda=10^{-9}$, $\sigma_1^2=0.01$, $\sigma_0^2$ from $5\times10^{-5}$ to $10^{-6}$ & $\lambda=10^{-5}$, $\sigma_1^2=0.1$, $\sigma_0^2=10^{-4}$ \\
+Threshold, cost & $t=0.0071$; 25.3 nats per kept connection & $t=0.0547$; 15.0 nats per kept connection \\
+Optimiser & $\epsilon=0.002$, $m=0.9$, minibatch 100 & $\epsilon=0.005$, $m=0.9$, minibatch 100 \\
+Schedule & 2000 epochs. $\eta=0$ until epoch 125, $\eta=1$ at 500, $\sigma_0^2$ final at 1500; $\tau=0.1$ from 125 to 1500, then $0.1/(1+e-1500)$. Refine 1000 epochs without the prior & 2000 epochs with the prior, prune, refine 1000 epochs with the prior; 10 starts, smallest BIC kept \\
+CPU per dataset & 883 s & $10\times18$ s \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The annealing epochs are the authors' fractions of the run (1/16, 1/4 and 3/4). For Algorithm I, the authors'
+plain SGD left the small network at training MSE 7.6--9.3 on the pilot, so I added momentum; with momentum both
+$\sigma_1^2=0.1$ and their classification value 1 picked the true set, and 0.1 gave the smaller BIC. For
+Algorithm II, their $\lambda=10^{-7}$ kept four noise inputs on the pilot and $10^{-9}$ kept none. The dense DNN
+is the wide network trained for 2000 epochs without the prior. LASSO (Tibshirani, 1996) is the linear model with the penalty
+chosen by 5-fold cross-validation (scikit-learn \texttt{LassoCV}; Pedregosa et al., 2011).
+
+\subsection*{Results}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Method} & $|\hat S|$ & $\hat S=S^*$ & \textbf{FSR} & \textbf{NSR} & \textbf{Kept} & \textbf{Train MSE} & \textbf{Test MSE} \\
+\midrule
+Prior annealing (Algorithm II) & 7.0 (0.9) & 0 of 10 & 0.286 & 0 & 191 & 1.53 (0.25) & 2.18 (0.41) \\
+BIC over 10 starts (Algorithm I) & 5.4 (0.7) & 7 of 10 & 0.074 & 0 & 37 & 3.02 (0.26) & 3.51 (0.36) \\
+LASSO & 4.0 (1.8) & 0 of 10 & 0.275 & 0.420 & 5 & 9.43 (0.28) & 9.77 (0.36) \\
+Dense DNN & 10 & 0 of 10 & 0.500 & 0 & 112{,}121 & 0.00 (0.00) & 9.76 (1.84) \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Means over the 10 datasets with standard deviations in parentheses. ``Kept'' is the mean number of nonzero
+weights and biases (for LASSO, coefficients and intercept).}
+
+\textbf{Sensitivity to $\lambda$.} A smaller $\lambda$ raises the cost of every kept connection, by
+$\log1000=6.9$ nats per factor of 1000. I reran Algorithm II on the same 10 datasets with two smaller values and
+nothing else changed (\texttt{q1\_lambda\_sensitivity.py}). Since these runs use the study datasets, they
+describe the sensitivity and were not used to choose $\lambda$.
+
+\begin{center}
+\small
+\begin{tabular}{cccccccc}
+\toprule
+$\lambda$ & \textbf{Cost (nats)} & $|\hat S|$ & $\hat S=S^*$ & \textbf{FSR} & \textbf{NSR} & \textbf{Kept} & \textbf{Test MSE} \\
+\midrule
+$10^{-9}$ & 25.3 & 7.0 (0.9) & 0 of 10 & 0.286 & 0 & 191 & 2.18 \\
+$10^{-12}$ & 32.2 & 6.7 (0.8) & 1 of 10 & 0.254 & 0 & 190 & 2.14 \\
+$10^{-15}$ & 39.1 & 6.4 (0.7) & 1 of 10 & 0.219 & 0 & 184 & 2.07 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\includegraphics[width=\textwidth]{q1.pdf}
+\end{center}
+{\small Panels (b) and (c) evaluate the threshold of the current $\sigma_0^2$ at each recorded epoch; each line is
+one dataset. In (d) the curves are means over the 10 datasets, and the markers are the refined sparse networks.}
+
+\subsection*{Discussion}
+
+\textbf{Both sparse networks find every relevant variable.} The NSR is 0 for both algorithms, so $x_1$, $x_3$ and
+$x_4$ were kept on all 10 datasets even though they enter only through $5x_2/(1+x_1^2)$ and $5\sin(x_3x_4)$.
+LASSO always found $x_2$ and $x_5$ but found $x_1$, $x_3$ and $x_4$ on only 4, 2 and 3 datasets. This is what a
+linear model should do here. The first term is even in $x_1$ and $\sin(x_3x_4)$ is odd in $x_4$ for fixed $x_3$ (and
+the reverse), so the population regression of $y$ on $x$ has zero coefficients for $x_1$, $x_3$ and $x_4$.
+
+\textbf{Algorithm I selects better, Algorithm II predicts better.} BIC over starts recovered $S^*$ exactly on 7
+datasets and added one or two noise inputs on the other three. Prior annealing added 2.0 noise inputs per dataset
+on average, so it never recovered $S^*$ exactly, but its test MSE of 2.18 is the best here; the small network
+has too few units for this function, and its test MSE is 3.51. Panel (c) shows when the noise inputs survive. The
+number of inputs falls from 10 to 6--8 right after $\eta$ reaches 1 (epoch 500) and does not change after that,
+through the decrease of $\sigma_0^2$ and the refit. With 1000 hidden units the network can use a noise input to fit
+noise in the training data. The refined networks have training MSE 1.53 against test MSE 2.18, and a noise input
+stays at the mode once its connections lower the residual sum of squares by more than about $2c=51$. A larger cost
+removes them only slowly. Lowering $\lambda$ from $10^{-9}$ to $10^{-15}$ raised $c$ from 25 to 39 nats and cut
+the noise inputs only from 2.0 to 1.4 per dataset, while the test MSE moved from 2.18 to 2.07. The noise inputs
+that survive buy a real in-sample fit, worth more than 78 in RSS, rather than sitting at the threshold.
+
+\textbf{Local traps in Algorithm I.} Only 1--6 of the 10 starts on each dataset ended with exactly $S^*$, and 46
+of the 100 starts ended with training MSE above 6. Since $E[\sin^2(x_3x_4)]=(1-E[e^{-2x_4^2}])/2=(1-5^{-1/2})/2$,
+the term $5\sin(x_3x_4)$ has variance 6.9, and a fit that ignores it has MSE near 7.9. These starts were trapped in
+a fit that leaves that interaction out, and their BIC was far larger, so BIC never chose them. Prior annealing is meant to avoid this kind of trap, and its wide network never
+missed the interaction, at the price of keeping more connections.
+
+\textbf{The dense network interpolates.} Without the prior, the wide network drove its training MSE to
+$10^{-5}$ and had test MSE 9.76, no better than LASSO, as in the lecture's table (MSFE $1.2\times10^{-5}$, MSPE
+16.9 with $n=10{,}000$ and $p=2000$). With the prior, the same architecture has test MSE 2.18.
+
+\newpage
+\section*{Q2. Variable selection in a nonlinear classification model}
+
+\subsection*{Data and settings}
+
+I simulated 10 datasets, each with $n=1000$ training observations (500 in each class) and a balanced test set of
+1000. The inputs are independent $N(0,1)$ and
+$y=1\{e^{x_1}+x_2^2+5\sin(x_3x_4)-3>0\}$, so $S^*=\{1,2,3,4\}$. Without balancing, $P(y=1)=0.42$. To balance,
+draws were generated in sequence and a draw was kept only while its class had fewer than 500 members, which is
+rejection sampling from the class-conditional distributions. The labels are a deterministic function of $x$, so
+the Bayes error is 0 and all test error comes from estimating the boundary. Settings were chosen on two pilot
+datasets that are not part of the study.
+
+\begin{center}
+\small
+\begin{tabular}{p{2.6cm}p{6.6cm}p{6.1cm}}
+\toprule
+ & \textbf{Algorithm II (prior annealing)} & \textbf{Algorithm I (BIC over starts)} \\
+\midrule
+Network & 10-1000-100-10-1, tanh, one logit & 10-6-4-3-1, tanh, one logit \\
+Prior & $\lambda=10^{-6}$, $\sigma_1^2=0.04$, $\sigma_0^2$ from $5\times10^{-5}$ to $10^{-6}$ & $\lambda=10^{-5}$, $\sigma_1^2=1$, $\sigma_0^2=10^{-4}$ \\
+Threshold, cost & $t=0.0062$; 19.1 nats per kept connection & $t=0.0568$; 16.1 nats per kept connection \\
+Optimiser & $\epsilon=0.002$, $m=0.9$, minibatch 100 & $\epsilon=0.005$, $m=0.9$, minibatch 100 \\
+Schedule & as in Q1 & as in Q1, but $\eta=0$ for 250 epochs and $\eta=1$ from epoch 500 \\
+CPU per dataset & 939 s & $10\times18$ s \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Classification needed two changes from Q1, and both come from the same fact. A Bernoulli observation carries at
+most $\log2=0.69$ nats, so the 1000 observations together carry less than 700 nats, while each kept connection
+costs 16--25 nats. The prior is therefore far stronger relative to the data than in Q1.
+\begin{itemize}
+\item With the prior on from the first epoch, the small network of Algorithm I failed on all 26 pilot starts,
+over three values of $\lambda$ and two of $\sigma_1^2$. Training errors were 0.29--0.39, test errors 0.30--0.40,
+and 5--10 inputs were kept. Without the prior the same network reached training error 0.03, so capacity was not
+the problem. The likely cause is that the weights entered the spike before the network had learned the boundary.
+Once every layer is small the likelihood gradient is small too, since each weight's gradient is multiplied by the
+weights downstream of it. Switching the prior on gradually removed the failure, and the same network then reached
+test error 0.07--0.09 on the pilots. This warm-up is the idea of prior annealing applied to
+the small network.
+\item The slab variance controls Algorithm II. On the pilots, $\sigma_1^2=0.01$ removed every connection, 0.03
+and 0.035 dropped $x_2$, 0.04 kept $x_1,\dots,x_4$ and two or three noise inputs, and 0.05 kept all ten. I used 0.04, the
+smallest value that kept every relevant input on both pilots, with $\lambda=10^{-6}$ (at 0.05, $\lambda$ from
+$10^{-6}$ to $10^{-2}$ made little difference).
+\end{itemize}
+The dense DNN and the L1-penalised logistic regression (scikit-learn \texttt{LogisticRegressionCV}, 5-fold) are
+the baselines.
+
+\subsection*{Results}
+
+\begin{center}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Method} & $|\hat S|$ & $\hat S=S^*$ & \textbf{FSR} & \textbf{NSR} & \textbf{Kept} & \textbf{Train error} & \textbf{Test error} \\
+\midrule
+Prior annealing (Algorithm II) & 5.0 (0.9) & 1 of 10 & 0.220 & 0.025 & 149 & 8.7\% (2.5) & 10.6\% (2.5) \\
+BIC over 10 starts (Algorithm I) & 4.3 (0.5) & 7 of 10 & 0.070 & 0 & 51 & 3.4\% (0.7) & 6.2\% (1.2) \\
+L1-penalised logistic regression & 5.5 (4.0) & 0 of 10 & 0.582 & 0.425 & 7 & 36.6\% (1.7) & 37.4\% (1.2) \\
+Dense DNN & 10 & 0 of 10 & 0.600 & 0 & 112{,}121 & 0.0\% (0.0) & 20.2\% (2.2) \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Means over the 10 datasets with standard deviations in parentheses (error rates in percentage points). In
+the figure the L1-penalised logistic regression is labelled LASSO.}
+
+\begin{center}
+\includegraphics[width=\textwidth]{q2.pdf}
+\end{center}
+
+\subsection*{Discussion}
+
+\textbf{Selection.} Algorithm I kept $x_1,\dots,x_4$ on every dataset and was exact on 7; on the other three it
+added one noise input. Prior annealing kept $x_1$, $x_3$ and $x_4$ everywhere but lost $x_2$ on one dataset, and it
+added a noise input on 8 of the 10, most often $x_7$ (5 datasets), so it was exact once. The L1-penalised logistic
+regression cannot work here. $x_2$ enters only through $x_2^2$, which has no linear trend, and $\sin(x_3x_4)$ has
+none in $x_3$ or $x_4$, so only $x_1$, through $e^{x_1}$, carries a linear signal. The cross-validated penalty kept
+only $x_1$ on three datasets and all ten inputs on three, and the error is 37\%.
+
+\textbf{Prediction.} Here the order of Q1 is reversed. The small network has test error 6.2\%, the annealed wide
+network 10.6\%, and the dense network 20.2\% after fitting every training label. Panel (d) shows where the annealed
+network loses. Its training error rises from about 0.08 to 0.14--0.16 once the prior is on, and refining without
+the prior brings it back only to 0.087. The likely reason is that the slab variance needed to remove the noise
+inputs ($\sigma_1^2=0.04$) also penalises large logits, which a classifier of deterministic labels wants. The
+inputs are also dropped later than in Q1, while $\sigma_0^2$ decreases (epochs 1000--1400, panel c), not right
+after $\eta$ reaches 1.
+
+\textbf{Local traps.} With the warm-up, no start of Algorithm I was trapped. Over the 100 starts the training error
+ranged from 0.025 to 0.14, and 1--6 starts per dataset selected exactly $S^*$. Without the warm-up all 26 pilot
+starts had failed. BIC chose an exact start on 7 datasets, the same count as in Q1.
+
+\newpage
+\section*{Q3. Landsat Satellite data}
+
+\subsection*{Data, network and settings}
+
+The Statlog Landsat Satellite data (UCI dataset 146) has 4{,}435 training and 2{,}000 test pixels. Each has 36
+features, the four spectral bands of the pixel and its eight neighbours, and one of six classes (red soil, cotton
+crop, grey soil, damp grey soil, soil with vegetation stubble and very damp grey soil). The documentation asks that
+the given split be used once, without cross-validation, and I did that. Each feature is standardised with the
+training mean and standard deviation.
+
+The network is 36-300-100-6 with ReLU and a softmax output, 41{,}806 weights and biases. Both models use
+minibatches of 32, momentum 0.9 and learning rate 0.01, divided by 10 at epochs 100 and 150, with five random
+starts each, and follow the design of Q4.
+\begin{itemize}
+\item \textbf{Dense DNN.} 220 epochs with weight decay $5\times10^{-4}$.
+\item \textbf{Sparse DNN.} The prior replaces the weight decay at epoch 100, with $\lambda=10^{-7}$,
+$\sigma_1^2=0.04$ and $\sigma_0^2$ from $10^{-4}$ to $10^{-5}$. $\eta$ reaches 1 at epoch 133 and $\sigma_0^2$ its
+final value at epoch 150, SGHMC noise at temperature 0.01 runs from epoch 100 to 150 and is then cooled, and at
+epoch 200 the network is pruned at $t=0.0201$ (20.3 nats per kept connection) and fine-tuned for 20 epochs.
+\end{itemize}
+
+\subsection*{Results}
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{Training error} & \textbf{Test error} & \textbf{Parameters kept} & \textbf{CPU per start} \\
+\midrule
+Dense DNN & 0.25\% (0.09) & 8.58\% (0.41) & 100\% & 138 s \\
+Sparse DNN, after pruning & 2.28\% (0.14) & 8.67\% (0.16) & 30.8\% (0.3) & \\
+Sparse DNN, after fine-tuning & 2.29\% (0.15) & 8.73\% (0.16) & 30.8\% (0.3) & 229 s \\
+\midrule
+\multicolumn{5}{l}{\emph{Statlog results (Michie, Spiegelhalter and Taylor, 1994)}} \\
+$k$-nearest neighbours & 8.9\% & 9.4\% & & \\
+Learning vector quantisation & & 10.5\% & & \\
+RBF network & & 12.1\% & & \\
+CART & & 13.8\% & & \\
+Back-propagation network & 11.2\% & 13.9\% & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Means over five starts with standard deviations in parentheses, in percentage points.}
+
+\begin{center}
+\includegraphics[width=\textwidth]{q3.pdf}
+\end{center}
+{\small Panel (b) uses the threshold of the current $\sigma_0^2$ at each epoch, one line per start.}
+
+\textbf{Errors.} The dense network has training error 0.25\% and test error 8.58\%, and the sparse network,
+with 30.8\% of the parameters, has 2.29\% and 8.73\%. The difference in test error, 0.15 percentage points, is
+well inside the spread of the dense network over starts (standard deviation 0.41). Both are below all five Statlog
+results in the table, the best of which is $k$-nearest neighbours at 9.4\%; the back-propagation network of that
+study had 13.9\%. As on MNIST, the prior gives up training fit (training error nine times the dense network's) at almost
+no cost in test error, and the sparse network varies less across starts (0.16 against 0.41).
+
+\textbf{Size against accuracy.} Landsat has 4{,}435 training pixels and each kept connection costs 20.3 nats, so
+the prior is strong here, and how far it can push the network depends on how many effective steps it gets
+before the learning rate drops. The table below changes one thing at a time from a single start (seed 0, the
+first row being the main setting). It is a sensitivity check, not a search, and its test errors were not used to
+choose the main setting.
+
+\begin{center}
+\small
+\begin{tabular}{cccccc}
+\toprule
+$\sigma_1^2$ & $\lambda$ & \textbf{Learning-rate drops} & \textbf{Kept} & \textbf{Training error} & \textbf{Test error} \\
+\midrule
+0.04 & $10^{-7}$ & epochs 100, 150 & 30.5\% & 2.28\% & 8.50\% \\
+0.04 & $10^{-4}$ & epochs 100, 150 & 36.6\% & 1.94\% & 8.60\% \\
+0.01 & $10^{-7}$ & epochs 100, 150 & 18.7\% & 11.86\% & 14.10\% \\
+0.04 & $10^{-7}$ & epochs 150, 200 & 6.98\% & 8.91\% & 10.65\% \\
+0.01 & $10^{-7}$ & epochs 150, 200 & 0.66\% & 14.48\% & 16.75\% \\
+0.003 & $10^{-7}$ & epochs 150, 200 & 0.21\% & 17.14\% & 19.70\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With the authors' schedule the learning rate falls tenfold as the prior comes on, and the slab's pull toward zero,
+about $\epsilon b/(n\sigma_1^2)$ per step before momentum, is then weak. Keeping the larger rate through the annealing, or using a
+smaller slab variance, moves many more weights into the spike. The network then shrinks to 7\% of its size at
+test error 10.7\%, or to 0.2\% at 19.7\%. Changing $\lambda$ a thousandfold changed the size much less than either.
+On this dataset a network much smaller than 30\% of the full one costs accuracy, and the prior's settings
+decide where on that curve the answer lands.
+
+\newpage
+\section*{Q4. MNIST}
+
+\subsection*{Data, network and settings}
+
+MNIST has 60{,}000 training and 10{,}000 test images of $28\times28$ pixels. I scaled pixels to $[0,1]$ and used no
+data augmentation. The network is LeNet-300-100 (784-300-100-10, ReLU, softmax), with 266{,}610 weights and biases,
+the dense network of the lecture's MNIST comparison. Both models use minibatches of 128, momentum 0.9 and learning
+rate 0.05, divided by 10 at epochs 40 and 60, with three random starts each.
+
+\begin{itemize}
+\item \textbf{Dense DNN.} 90 epochs with weight decay $5\times10^{-4}$.
+\item \textbf{Sparse DNN.} The same run up to epoch 40. From then on the weight decay is replaced by the prior,
+with $\lambda=5\times10^{-9}$, $\sigma_1^2=0.04$ and $\sigma_0^2$ from $4\times10^{-5}$ to $4\times10^{-6}$ (the
+defaults of the authors' CIFAR code). $\eta$ reaches 1 at epoch 53 and $\sigma_0^2$ its final value at epoch 60, and
+SGHMC noise at temperature 0.01 runs from epoch 40 to 60 and is then cooled. At epoch 80 the network is pruned at
+$t=0.0138$ (23.7 nats per kept connection) and fine-tuned for 10 epochs without the prior.
+\end{itemize}
+
+\subsection*{Results}
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{Training error} & \textbf{Test error} & \textbf{Parameters kept} & \textbf{CPU per start} \\
+\midrule
+Dense DNN & 0.03\% (0.005) & 1.51\% (0.04) & 100\% & 596 s \\
+Sparse DNN, after pruning & 0.34\% (0.02) & 1.57\% (0.05) & 6.86\% (0.08) & \\
+Sparse DNN, after fine-tuning & 0.33\% (0.03) & 1.56\% (0.06) & 6.86\% (0.08) & 837 s \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\small Means over three starts with standard deviations in parentheses, all in percentage points. CPU times are
+for one BLAS thread.}
+
+\begin{center}
+\includegraphics[width=\textwidth]{q4.pdf}
+\end{center}
+
+\textbf{Errors.} The dense network has training error 0.03\% and test error 1.51\%. The lecture reports 1.62\% for
+the same architecture (98.38\% accuracy), and LeCun et al. (1998) list 3.05\% for a 300-100 network. The sparse network keeps 6.86\% of the parameters, about 18{,}300 of
+266{,}610, and its test error of 1.56\% is within one standard deviation of the dense network's. Its training error
+is ten times larger, 0.33\%, so most of what the prior removed was used to fit the last few training images.
+Fine-tuning changed little. Right after pruning the test error was 1.57\%, and fine-tuning lowered it to
+1.56\%.
+
+\textbf{Where the sparsity comes from.} Panel (b) shows that most of it appears before the prior is switched on.
+After 40 epochs with weight decay only 9.3\% of the parameters exceed the threshold. Part of this is structural.
+Sixty-seven pixels are zero in every training image, so the 20{,}100 weights leaving them get no gradient from the
+likelihood and decay to zero. Annealing then removes another 2.5 percentage points, from 9.3\% to 6.9\%, while the
+training error first rises (the prior and the injected noise disturb the fit) and then recovers.
+
+\newpage
+\section*{Discussion}
+
+\textbf{The prior against the data.} One quantity explains most of what happened in the four questions. A kept
+connection costs about $\log[(1-\lambda)\sigma_1/(\lambda\sigma_0)]$ nats, 15--39 nats in these settings, and
+what matters is how that compares with the information in the data. In Q1 the 1000 Gaussian observations carry a
+strong signal and both algorithms kept every relevant input. In Q2 the 1000 binary labels carry less than 700
+nats in total, so the prior was almost as strong as the data. The small network collapsed unless the prior was
+switched on gradually, and the slab variance had a narrow working range. Landsat ($n=4{,}435$) shows the same
+tension as a trade-off between network size and accuracy. MNIST ($n=60{,}000$) is closest to the setting the
+theory describes, and there the authors' default prior removed 93\% of LeNet-300-100 at no cost in test error.
+
+\textbf{Algorithm I against Algorithm II.} BIC over random starts was the better selector in both simulations,
+exact on 7 of 10 datasets each time with FSR 0.07, at about 18 CPU seconds per start. Its weakness is local traps.
+In Q1, 46 of 100 starts missed the $\sin(x_3x_4)$ term, and in Q2 the small network learned nothing until the
+prior was switched on gradually. Prior annealing on the wide network never missed a term in Q1 and predicted best
+there (test MSE 2.18 against 3.51), but at $n=1000$ it kept noise inputs on 18 of the 20 datasets, and a smaller
+$\lambda$ removed them only slowly. In Q2 it also predicted worse than the small network. The lecture's claim that
+annealing selects perfectly was for $n=10{,}000$, and at a tenth of that sample size the over-parameterised
+network has room to fit noise with a few extra connections.
+
+\textbf{Strengths.}
+\begin{itemize}
+\item The sparse networks found inputs that act only through even functions and interactions ($x_1$, $x_3$,
+$x_4$ in Q1), which LASSO cannot see.
+\item The same architecture that interpolates without the prior (test MSE 9.76 in Q1) generalises with it (2.18),
+and on the real data the prior removed 69--93\% of the parameters for at most 0.15 points of test error.
+\item The threshold has a direct meaning, an estimated inclusion probability of one half, and BIC gave a
+working rule for choosing among random starts.
+\end{itemize}
+
+\textbf{Limitations.}
+\begin{itemize}
+\item At these sample sizes the results depend on $\lambda$ and $\sigma_1^2$. The theory gives rates in $n$, not
+values, so I set them on pilot data, and in Q2 the working range of $\sigma_1^2$ was narrow.
+\item Prior annealing kept noise inputs at $n=1000$, and a smaller $\lambda$ removed them only slowly.
+\item The wide network is expensive. One Algorithm II run took 880--940 CPU seconds, about 50 times one
+small-network start (18 seconds).
+\item I used the posterior mode only. Algorithm III (averaging predictions over SGHMC draws) and the prediction
+intervals of Lecture 16 were not computed, so the selected sets come without a measure of uncertainty.
+\item The simulations use independent inputs. The lecture's examples have pairwise correlation 0.5, which makes
+selection harder.
+\end{itemize}
+
+\newpage
+\section*{Saved results}
+
+\texttt{q1.json} and \texttt{q2.json} hold the settings, the summary table, every dataset's result for each method
+(selected inputs, kept parameters, errors, CPU time and the recorded annealing path) and all 100 Algorithm I starts.
+\texttt{q1\_lambda.json} holds the $\lambda$ study. \texttt{q3.json} and \texttt{q4.json} hold every start's errors,
+sizes and per-epoch paths, and \texttt{q3\_prior\_sensitivity.json} holds the Landsat variants. The downloaded data
+are in \texttt{Data/raw}, which is not tracked by git.
+
+\section*{References}
+\sloppy
+
+STAT 546, Fall 2026. Homework 8, Questions 1--4, and the lecture notes on sparse deep learning (Lecture 16) and
+stochastic neural networks (Lecture 17).
+
+Y. Sun, Q. Song and F. Liang (2022). Consistent sparse deep learning: theory and computation. \emph{Journal of
+the American Statistical Association}, 117(540), 1981--1995. Code:
+\url{https://github.com/sylydya/Consistent-Sparse-Deep-Learning-Theory-and-Computation}.
+
+Y. Sun, W. Xiong and F. Liang (2021). Sparse deep learning: a new framework immune to local traps and
+miscalibration. In \emph{Advances in Neural Information Processing Systems 34}. Code:
+\url{https://github.com/sylydya/Sparse-Deep-Learning-A-New-Framework-Immuneto-Local-Traps-and-Miscalibration}.
+
+T. Chen, E. Fox and C. Guestrin (2014). Stochastic gradient Hamiltonian Monte Carlo. In \emph{Proceedings of
+the 31st International Conference on Machine Learning}, PMLR 32(2), 1683--1691.
+
+Q. Nguyen and M. Hein (2017). The loss surface of deep and wide neural networks. In \emph{Proceedings of the 34th
+International Conference on Machine Learning}, PMLR 70, 2603--2612.
+
+R. Tibshirani (1996). Regression shrinkage and selection via the lasso. \emph{Journal of the Royal Statistical
+Society, Series B}, 58(1), 267--288.
+
+D. Michie, D. J. Spiegelhalter and C. C. Taylor, eds. (1994). \emph{Machine Learning, Neural and Statistical
+Classification}. Ellis Horwood. Statlog error rates for the satellite image data as compiled at
+\url{https://is.umk.pl/~duch/projects/datasets-stat.html}.
+
+A. Srinivasan (1993). Statlog (Landsat Satellite). UCI Machine Learning Repository, dataset 146.
+
+Y. LeCun, L. Bottou, Y. Bengio and P. Haffner (1998). Gradient-based learning applied to document recognition.
+\emph{Proceedings of the IEEE}, 86(11), 2278--2324.
+
+F. Pedregosa et al. (2011). Scikit-learn: machine learning in Python. \emph{Journal of Machine Learning Research},
+12, 2825--2830.
+
+\end{document}

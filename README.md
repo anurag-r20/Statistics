@@ -18,6 +18,7 @@ Includes:
 - Robbins-Monro stochastic approximation, and minibatch SGD for (ridge-penalised) logistic regression
 - EM for finite mixtures of univariate normal distributions
 - Stochastic gradient Langevin dynamics (SGLD) and stochastic gradient Hamiltonian Monte Carlo (SGHMC)
+- Sparse deep neural networks with a mixture Gaussian prior: pruning threshold, prior annealing with SGHMC, BIC selection
 
 ## Installation
 
@@ -81,7 +82,13 @@ provides `robbins_monro`, `minibatch_sgd`, `sgd_logistic_regression` and step-si
 `sghmc` (with an optional gradient-noise correction), `minibatch_gradient`, `gradient_noise_variance` and
 gradients for Bayesian logistic and linear regression.
 
-**Tests** — [tests](tests) checks each sampler against targets with known answers, such as moments of a normal or gamma distribution, equal mass in the two modes of a bimodal mixture, a conjugate posterior for double Metropolis-Hastings, and exact subregion probabilities for SAMC. Regression tests check analytical Lasso solutions, bias correction, standard errors and changes of units. Stochastic approximation and EM tests check the running-mean form of Robbins-Monro, the penalised SGD step, agreement with scikit-learn's ridge logistic regression, hand-computed EM steps and the monotone EM log-likelihood. Stochastic gradient MCMC tests check the exact stationary variances of SGLD and SGHMC on a Gaussian target, unbiased minibatch gradients and the conjugate linear-regression posterior.
+**Sparse deep learning** — [Sparse_Deep_Learning.py](Sparse_Deep_Learning.py) provides feed-forward networks
+written with NumPy (`init_network`, `nll_and_grad`, `predict`) for Gaussian, Bernoulli and softmax likelihoods, the
+mixture Gaussian prior (`log_mixture_prior`, `inclusion_probability`, `mixture_threshold`), `train` (minibatch SGD
+with momentum, or SGHMC when a temperature is set, with schedules for the prior weight and spike variance), `prune`,
+`selected_inputs` (inputs joined to the output by a path of nonzero weights) and `bic`.
+
+**Tests** — [tests](tests) checks each sampler against targets with known answers, such as moments of a normal or gamma distribution, equal mass in the two modes of a bimodal mixture, a conjugate posterior for double Metropolis-Hastings, and exact subregion probabilities for SAMC. Regression tests check analytical Lasso solutions, bias correction, standard errors and changes of units. Stochastic approximation and EM tests check the running-mean form of Robbins-Monro, the penalised SGD step, agreement with scikit-learn's ridge logistic regression, hand-computed EM steps and the monotone EM log-likelihood. Stochastic gradient MCMC tests check the exact stationary variances of SGLD and SGHMC on a Gaussian target, unbiased minibatch gradients and the conjugate linear-regression posterior. Sparse deep learning tests check the pruning threshold and inclusion probability against the lecture's worked example, gradients against finite differences, path-based variable selection on a hand-built network, convergence to least-squares, ridge and MAP solutions, and the SGHMC noise against an exact Gaussian posterior.
 
 **Assignments** — Each assignment folder holds its scripts, figures, saved results and report.
 
@@ -92,6 +99,7 @@ gradients for Bayesian logistic and linear regression.
 | [Assignment 5](Assignments/Assignment_5) | Gaussian graph learning by nodewise Lasso, high-dimensional inference by desparsified Lasso | [STAT546_HW5_Report.pdf](Assignments/Assignment_5/STAT546_HW5_Report.pdf) |
 | [Assignment 6](Assignments/Assignment_6) | Robbins-Monro step-size schedules, minibatch SGD for logistic regression, penalised SGD (derivation), EM for normal mixtures, IRO for missing covariates (formulation) | [STAT546_HW6_Report.pdf](Assignments/Assignment_6/STAT546_HW6_Report.pdf) |
 | [Assignment 7](Assignments/Assignment_7) | SGLD for Bayesian logistic regression against full-data MCMC, SGHMC derivation and comparison with SGLD, numerical study of minibatch size, learning rate, friction and iterations | [STAT546_HW7_Report.pdf](Assignments/Assignment_7/STAT546_HW7_Report.pdf) |
+| [Assignment 8](Assignments/Assignment_8) | Sparse deep neural networks for nonlinear variable selection (regression and classification) by prior annealing and by BIC over restarts; dense and sparse DNNs for the Landsat Satellite and MNIST data | [STAT546_HW8_Report.pdf](Assignments/Assignment_8/STAT546_HW8_Report.pdf) |
 
 To reproduce an assignment, run its scripts from the repository root, for example:
 ```bash
@@ -112,3 +120,10 @@ concentration matrix are saved in `Results/q1_data.npz`; the response, true coef
 are saved in `Results/q2_data.npz`. The JSON results include the learned edges and inference for
 all 400 slopes. The report is maintained in LaTeX, as in the earlier assignments; if settings are
 changed and scripts rerun, update its tables from the saved JSON before compiling.
+
+For Assignment 8, the Landsat files (`sat.trn`, `sat.tst`, from the UCI repository, dataset 146) and the four MNIST
+IDX files go in `Assignments/Assignment_8/Data/raw/`, which is not tracked by git.
+Each script runs its datasets or random starts in parallel processes (10 by default, set in `Scripts/common.py`).
+On a 12-core machine, `q1_regression.py` and `q2_classification.py` take about half an hour each,
+`q1_lambda_sensitivity.py` about as long, `q4_mnist.py` about 15 minutes, and the Landsat scripts a few minutes.
+The four question scripts (`q1_regression.py` to `q4_mnist.py`) also accept `--plot-only`, which redraws the figure from the saved JSON.
