@@ -1,0 +1,440 @@
+% STAT 546 project proposal (working plan). Compile with pdfLaTeX; Overleaf default settings work.
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in,headheight=14pt]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\emergencystretch}{2em}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{STAT 546 \textbar{} Project proposal}
+\fancyhead[R]{December 4, 2026}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\F}{\mathcal{F}_k}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\begin{document}
+
+{\LARGE\bfseries Multicanonical QAOA\par}
+\vspace{6pt}
+{\large Reweighting the cost Hamiltonian with a stochastic-approximation estimate of the density of
+states, for constrained sensor placement in water distribution networks\par}
+\vspace{10pt}
+
+\textbf{Deadline: December 12, 2026.}\quad Compute: one 12-core workstation with 15 GB of memory for exact
+simulation in the feasible subspace and for matrix product state (MPS) simulation; IBM Quantum Open Plan
+hardware (10 minutes per 28 days); Gurobi for exact optima.
+
+\textbf{Research question.} Can a density of states estimated by stochastic approximation Monte Carlo
+(SAMC) be used to reweight the cost Hamiltonian of a constraint-preserving quantum approximate optimization
+algorithm (QAOA) so that the minimum annealing gap and the probability of sampling the optimum improve,
+without any knowledge of the optimum? Does the improvement grow with problem size, and can the course's
+stochastic-approximation and stochastic-gradient MCMC methods train the resulting circuits?
+
+\textbf{Plain-language idea.} Classical samplers stall at first-order phase transitions. The sampler must
+cross from a disordered phase that holds almost every state to an ordered phase that holds very few, and
+methods driven by temperature cross only by rare jumps. Multicanonical sampling [15] and SAMC [17] remove
+the obstacle by weighting each energy level by the inverse of its number of states, which SAMC learns on the
+fly by stochastic approximation. Quantum annealing and QAOA meet the same obstacle in another form: at a
+first-order quantum phase transition the spectral gap closes exponentially in the number of variables, and
+the required run time grows like the inverse square of the gap [8,9]. This project moves the multicanonical
+idea inside the quantum algorithm. Every feasible solution keeps its rank, but its energy is replaced by a
+function of the logarithm of the number of feasible solutions that are at least as good. The transform
+needs only these counts, which SAMC estimates, and never the optimum itself. The application is sensor
+placement in water distribution networks, a quadratic knapsack problem with exact Gurobi optima for 45 real
+networks and a generator of synthetic networks of any size.
+
+\section*{1. What we will build}
+
+A pipeline with four parts (density-of-states estimation, cost transform, quadratic surrogate, and circuit
+training), the exact and MPS simulators to study it, and a benchmark built from existing instance sets.
+
+\textbf{Why this is interesting.}
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=2pt]
+\item \emph{A course method inside a quantum algorithm, not around it.} The stochastic-approximation
+estimate of the density of states from SAMC becomes part of the Hamiltonian. Contour SGLD and adaptively
+weighted SGLD [18,19] flatten an energy landscape with the same object; here the flattening acts on quantum
+dynamics.
+\item \emph{It targets a stated obstacle.} Recent analyses show that where the minimum gap occurs, and how
+small it is, depends on the density of states, which they call intractable to compute [12,13]. SAMC
+estimates that quantity, and its convergence theory is known.
+\item \emph{It is hardware-ready.} On the feasible set, the transformed cost can be fitted back to a
+quadratic by weighted least squares, so the circuit costs the same as standard QAOA.
+\item \emph{Real application, exact ground truth.} Sensor placement in water networks [28] has
+Gurobi-proven optima for every instance and a generator that controls the size.
+\end{enumerate}
+
+\begin{table}[t]
+\begin{tabularx}{\textwidth}{@{}P{0.24\textwidth}L@{}}
+\toprule
+Component & Content \\
+\midrule
+Instances & Water-network sensor placement as a quadratic knapsack problem: 90 instances on 45 real networks
+(12 to 964 junctions) [29] and 100 synthetic networks (10 to 100 junctions, 5 seeds, 2 budgets) from the
+QOpt-Constraint-Handling repository (pull requests \#19 and \#20, my own prior code); 60 random quadratic
+knapsack problems with integer weights [30] for the general-constraint extension. Every instance stores its
+Gurobi optimum. \\
+Density of states & SAMC on the feasible set with swap moves; output $\log\hat g$ on energy bins and the
+cumulative count $\hat G$. \\
+Cost transform & $f_\alpha$, a power of the normalized log-rank (Section 2.3). $\alpha=1$ is the
+multicanonical case; $\alpha\to0$ approaches threshold QAOA [5]. \\
+Quadratic surrogate & Weighted least squares fit of $f_\alpha$ by a quadratic on the feasible set, from
+SAMC samples. Same gate count as standard QAOA. \\
+Quantum algorithm & Dicke initial state [4], XY mixer [3] on the complete graph or on the pipe graph,
+phase separator $e^{-i\gamma f(H_C)}$ or its surrogate; annealing or QAOA of depth $p$. \\
+Training & SPSA [20], SGLD [21] and replica-exchange SGLD [22,23] with shot noise; two-timescale stochastic
+approximation for $\alpha$ [25]. \\
+Simulation and hardware & Exact sparse simulation in the $\binom{n}{k}$-dimensional feasible subspace;
+MPS (quimb) for the surrogate on larger networks; IBM hardware for small instances. \\
+Baselines & Standard XY-QAOA; transforms that use no density of states but are given the exact optimum;
+threshold QAOA; penalty QAOA (slack and unbalanced) from the repository; classical simulated annealing,
+parallel tempering, SAMC and Gurobi. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Pilot evidence (December 3--4).} Exact numerics on two models that reduce to a small symmetric
+subspace, so the size is not limited, and on seven real water networks.
+
+\begin{table}[t]
+\small
+\begin{tabularx}{\textwidth}{@{}lrrrL@{}}
+\toprule
+Model & Size & Standard & $\alpha=1$ & $\alpha=0.3$ \\
+\midrule
+$p=3$ $p$-spin ferromagnet, transverse field & $N=64$ & $2.3\times10^{-2}$ & $0.69$ & $1.57$ \\
+ & $N=128$ & $1.4\times10^{-4}$ & $0.58$ & $1.60$ \\
+ & $N=256$ & $9.7\times10^{-7}$ & $0.48$ & $1.61$ \\
+Planted $k$-subset, XY mixer, $k=n/4$ & $n=128$ & $4.2\times10^{-5}$ & $4.9\times10^{-6}$ & $8.0\times10^{-2}$ \\
+ & $n=256$ & $6.3\times10^{-8}$ & $1.6\times10^{-7}$ & $2.0\times10^{-2}$ \\
+ & $n=512$ & ${\le}10^{-6}$ & ${\le}10^{-6}$ & $2.5\times10^{-4}$ \\
+Planted $k$-subset, XY mixer, $k=n/2$ & $n=512$ & $7.8\times10^{-2}$ & ${\le}10^{-6}$ & $4.1\times10^{-5}$ \\
+\bottomrule
+\end{tabularx}
+
+\vspace{6pt}
+\begin{tabularx}{\textwidth}{@{}lrrrL@{}}
+\toprule
+Water network ($n$ junctions, $k$ sensors) & $\binom{n}{k}$ & Standard & $\alpha=1$ & Best control (power 1/2 or 1/4) \\
+\midrule
+Nineteen Pipe (14, 7) & 3{,}432 & $1.2\times10^{-2}$ & $5.4\times10^{-2}$ & $4.2\times10^{-2}$ \\
+Test (18, 6) & 18{,}564 & $8.3\times10^{-3}$ & $2.1\times10^{-2}$ & $1.5\times10^{-2}$ \\
+New York Tunnel (20, 4) & 4{,}845 & $1.6\times10^{-2}$ & $5.0\times10^{-2}$ & $3.6\times10^{-2}$ \\
+Anytown (22, 3) & 1{,}540 & $4.8\times10^{-3}$ & $4.9\times10^{-2}$ & $3.9\times10^{-2}$ \\
+Apulia (24, 5) & 42{,}504 & $1.3\times10^{-2}$ & $3.6\times10^{-2}$ & $2.1\times10^{-2}$ \\
+Jilin (28, 4) & 20{,}475 & $3.0\times10^{-3}$ & $3.3\times10^{-2}$ & $2.5\times10^{-2}$ \\
+Hanoi (32, 4) & 35{,}960 & $2.0\times10^{-2}$ & $3.2\times10^{-2}$ & $2.0\times10^{-2}$ \\
+\bottomrule
+\end{tabularx}
+\vspace{4pt}
+{\small Minimum annealing gap. Top: the transform removes the first-order transition of the $p$-spin model,
+delays the gap collapse in the constrained planted model at $k=n/4$, and hurts at $k=n/2$, where the
+standard cost already has a polynomial gap. Bottom: complete-graph XY mixer, exact density of states. The
+controls are concave powers of the scaled energy and are given the exact optimum. Entries marked ${\le}$
+are at the resolution of the gap search.\par}
+\end{table}
+
+The pilot gives a mixed but useful picture. The transform removes the textbook first-order transition, it
+does not remove every one, and on the water networks most of its gain over the standard cost comes from
+stretching the low-energy end of the spectrum, which simple concave transforms also do. The density of
+states adds a consistent factor of 1.25 to 1.7 over the best control on all seven networks, even though the
+controls know the optimum. With a mixer restricted to pipes the results are mixed, and on the Test network
+every cost gives a gap near $10^{-8}$, so the mixer is the bottleneck there. Up to 32 junctions the gaps have
+not reached the exponential regime, so the size sweep decides the main question. A first sweep on 20
+synthetic networks from pull request \#20 gives, with the complete-graph mixer, a geometric-mean gain over
+the standard cost of $2.9\times$, $4.2\times$ and $8.8\times$ at 10, 20 and 30 junctions, and $1.12\times$,
+$1.34\times$ and $1.34\times$ over the square-root control; $\alpha=1$ has the largest gap on 16 of the 20
+networks with either mixer. With only three networks at 30 junctions the trend is a hint, not a result. A
+quadratic surrogate
+fitted to the transform on four networks reached $R^2=0.96$ to $0.99$, kept the optimum, and kept the gap
+gain.
+
+\textbf{Layers.} Layer 1 is a complete paper on its own: the mechanism (theory and exact numerics on
+mean-field models), SAMC estimation of the density of states on water-network feasible sets, and the gap
+and success-probability study on real networks up to 37 junctions and a synthetic size sweep from 10 to 30
+junctions, with the controls and the truncation experiment of Section 3. Layer 2 adds the quadratic
+surrogate built from SAMC samples, circuit training with SPSA, SGLD and replica-exchange SGLD, transfer of
+angles between networks, and IBM hardware runs at 10 to 12 junctions. Layer 3 adds MPS simulation of the
+pipe-sparse surrogate on larger networks, the integer-weight knapsack with a joint density of states over
+objective and weight, and a loop in which quantum samples refine the SAMC estimate.
+
+\textbf{Research positioning.} Targeted searches found no QAOA phase separator or annealing Hamiltonian built
+from the density of states, the cumulative count or the rank of the cost, and no use of Wang--Landau [16],
+multicanonical [15] or SAMC [17] estimates to design QAOA or annealing. The closest work changes the problem side
+differently. Threshold QAOA uses a step function of the cost [5], and with a Grover mixer no phase function
+beats Grover scaling [6], so structured mixers such as XY are essential here. Diagonal catalysts remove the
+$p$-spin first-order transition but must be biased toward the solution [7]; this transform uses counts only,
+and the truncation experiment tests whether it secretly needs the answer. Choi [10] and Dickson and Amin
+[11] change the weights of the problem Hamiltonian to avoid first-order transitions, tuned by hand from
+instance structure; here the weights come from a Monte Carlo estimate and a regression. Headley and Wilhelm
+set Grover-mixer QAOA angles from the cost distribution [14]. Quantum-enhanced MCMC [27] uses quantum
+proposals inside classical chains, the opposite direction. The only quantum work on water-network sensor
+placement found uses annealing on a penalty QUBO [28].
+
+\section*{2. The model and the methods}
+
+\textbf{2.1 Problem.} For a water network $G=(V,E)$ with $n=|V|$ junctions, $x_i=1$ places a sensor at
+junction $i$:
+\begin{equation*}
+\min_{x\in\{0,1\}^n}\; C(x)=\sum_{i\in V}c_i x_i+\sum_{(i,j)\in E}w_{ij}(1-x_i)(1-x_j)
+\quad\text{s.t.}\quad \sum_{i\in V}x_i\le k,
+\end{equation*}
+where $c_i$ is the normalized demand plus a degree term and $w_{ij}$ is the edge betweenness of pipe
+$(i,j)$ [28,29]. All weights equal 1, so the knapsack constraint counts sensors. The Gurobi optimum uses
+exactly $k$ sensors on every real network with at most 272 junctions and on every synthetic network, so we
+work on $\F=\{x:|x|=k\}$ with $|\F|=\binom{n}{k}$ and check the $k-1$ shell where it matters.
+
+\textbf{2.2 Constraint-preserving dynamics.} Start in the Dicke state $|D^n_k\rangle$, the uniform
+superposition over $\F$ [4]. The mixer is $H_M=-\tfrac12\sum_{(i,j)\in M}(X_iX_j+Y_iY_j)$ [3]. $M$ is a
+design choice separate from the network: on the complete graph $M=K_n$ a sensor may jump between any two
+junctions in one step; on the pipe graph $M=E$ it may only slide along a pipe. Both commute with
+$\sum_iZ_i$, so the state never leaves $\operatorname{span}\F$. Annealing uses
+$H(s)=(1-s)H_M/\lambda_M+s\,f(H_C)$ on $s\in[0,1]$, with $\lambda_M$ the largest eigenvalue of $-H_M$;
+QAOA [1,2] alternates $e^{-i\gamma_\ell f(H_C)}$ and $e^{-i\beta_\ell H_M}$ for $\ell=1,\dots,p$.
+
+\textbf{2.3 The multicanonical transform.} Let $G(E)=|\{x\in\F: C(x)\le E\}|$ and
+\begin{equation*}
+f_\alpha(x)=1-\Bigl(1-\frac{\log G(C(x))}{\log|\F|}\Bigr)^{\alpha}\in[0,1],\qquad \alpha>0 .
+\end{equation*}
+It is strictly increasing in $C$, so the optimum and the full ranking are unchanged, and it depends on $C$
+only through its ordering and the density of states, so it is invariant to every increasing
+reparametrization of the cost. (This is why $p=3$ and $p=5$ gave identical gaps.) The mechanism is clearest
+in the $p$-spin model. The driver's ground state sits at the typical energy, where almost all states live;
+the standard cost $-Nm^p$ is flat there for $p\ge3$, so the state stays put until a distant minimum
+overtakes it, which is the first-order jump. Near the typical energy $\log G$ is the entropy, so on the
+scale $[-1,1]$ the transformed energy per spin is $1-m^2/\ln2+O(m^4)$ whatever $p$ is. In the semiclassical
+energy $-(1-s)\sqrt{1-m^2}+s\,\tilde f(m)$ the $m^2$ coefficient changes sign at
+$s^*=1/(1+2/\ln2)\approx0.257$ with a positive $m^4$ coefficient, so the transition becomes continuous; the
+numerics place the minimum gap at $s=0.26$. In the constrained planted model the same expansion predicts a
+local instability at $s\approx0.69$, after the two endpoint energies cross at $s=0.5$, so the transition stays
+first-order, as observed. This gives a design rule to test: choose $f$ so that the local instability comes
+before the endpoint crossing. Both are computable from the density of states and from how the mixer moves
+mass between energy shells, and both can be estimated by Monte Carlo.
+
+\textbf{2.4 Estimating the density of states by SAMC.} Partition the energy range of $\F$ into bins
+$B_1,\dots,B_m$ and write $J(x)$ for the bin of $x$. SAMC [17] targets $\pi_\theta(x)\propto
+e^{-\theta_{J(x)}}$ on $\F$ with Metropolis--Hastings swap moves (remove one sensor, add one elsewhere; the
+proposal is symmetric), and after each step updates
+\begin{equation*}
+\theta_{t+1}=\theta_t+a_{t+1}\bigl(e_{J(x_{t+1})}-\bar\pi\bigr),\qquad a_t=t_0/\max(t_0,t),
+\end{equation*}
+with desired frequencies $\bar\pi$ (uniform). Under the conditions of [17], $\theta_{t,i}\to\log g_i+c$ on
+the visited bins, and cumulative sums give $\hat G$. The lowest bins are the hardest to reach, so we record
+the lowest energy found and run a truncation experiment (Section 3). A piecewise-linear interpolation of
+$\theta$ between bins, as in contour SGLD [18], makes $f$ smooth. SAMC iterations count toward total cost,
+and SAMC is also reported as a classical optimizer.
+
+\textbf{2.5 Quadratic surrogate.} On $\F$ every function is a polynomial of degree at most $k$; we fit
+$q(x)=b_0+\sum_ib_ix_i+\sum_{(i,j)\in M_q}b_{ij}x_ix_j$ to $f_\alpha$ by weighted least squares on SAMC
+samples. Importance weights $e^{\theta_{J(x)}}$ undo the flat-histogram sampling so the fit targets the
+uniform measure on $\F$; an extra factor $1+\tau/(1+\mathrm{rank}(x))$ keeps the best solutions in order.
+The pattern $M_q$ is either all pairs or the pipe edges only; the second keeps the sparsity, the circuit
+cost and the MPS cost of the original problem. Diagnostics are $R^2$ and the rank of the best sampled
+solution under $q$. The fit is exact for $k\le2$.
+
+\textbf{2.6 Robustness to estimation error.} By Weyl's inequality [26], for each $s$ the eigenvalues of
+$H(s)$ move by at most $s\|\hat f-f\|_\infty$, so $|\Delta_{\min}(\hat f)-\Delta_{\min}(f)|\le2\|\hat
+f-f\|_\infty$. For $\alpha=1$, $\|\hat f-f\|_\infty=\|\log\hat G-\log G\|_\infty/\log|\F|$, so the
+transformed gap survives once the SAMC error in $\log G$ is below $\tfrac12\Delta_{\min}\log|\F|$. The
+factor $\log|\F|$ grows with $n$ and works in our favour. For $\alpha<1$ the sensitivity grows near the
+typical energies, which the truncation experiment probes.
+
+\textbf{2.7 Training the circuit with course methods.} The loss is the expected transformed cost
+$L(\gamma,\beta)=\mathbb E_{x\sim p_{\gamma,\beta}}[\hat f(x)]$, estimated from shots. For $\alpha=1$ it is
+the expected normalized log-rank, which puts every network on the same scale. Four tools:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt]
+\item \emph{SPSA} [20] uses two loss evaluations per step for any number of angles. It is the natural choice
+for the exact transform, because $e^{-i\gamma f(H_C)}$ has many distinct eigenvalue differences and the
+two-term parameter-shift rule does not apply.
+\item \emph{SGLD and SGHMC} [21] with parameter-shift gradients for the surrogate, whose phase layer is a
+set of $R_{ZZ}$ gates. Shot noise makes the gradient unbiased but noisy, and the shot count sets its
+variance, like a temperature.
+\item \emph{Replica exchange across fidelities} [22,23]: replicas with few shots run hot and replicas with
+many shots run cold, with the variance correction of replica-exchange SGLD in the swap test.
+\item \emph{Two-timescale stochastic approximation} [24,25]: the angles adapt on the fast scale and $\alpha$ on
+the slow scale, the same self-adapting structure as SAMC and contour SGLD.
+\end{itemize}
+Angles trained on small networks are transferred to larger ones; the rank scale should make transfer easier
+than with raw costs, which have instance-specific scales.
+
+\textbf{2.8 Baselines and controls.} Standard XY-QAOA with $f$ the cost scaled to $[0,1]$; DOS-free concave
+transforms $((C-C^*)/(C_{\max}-C^*))^{1/2}$ and $^{1/4}$, which are given the exact optimum $C^*$ as an
+advantage; threshold QAOA [5]; penalty QAOA with slack or unbalanced penalties from the repository;
+classical simulated annealing, parallel tempering, SAMC and Gurobi. All quantum variants use the same
+normalization: cost in $[0,1]$ and mixer ground energy $-1$.
+
+\section*{3. Experiments}
+
+\textbf{E1, mechanism.} Exact reductions of the $p$-spin and planted $k$-subset models to $n+1$ or $k+1$
+dimensions, with $n$ in the thousands: gap scaling for each $\alpha$, the predicted $s^*$, and the design
+rule of Section 2.3.
+
+\textbf{E2, gap scaling on water networks.} Synthetic networks with 10 to 30 junctions at binding budgets
+(more seeds and intermediate sizes generated with the pull-request \#20 generator), and every real network
+with $\binom{n}{k}\le2.5\times10^6$ (11 instances, 12 to 37 junctions). Both mixers, every transform and
+control, exact and SAMC-estimated density of states. \emph{Truncation:} the density of states is known only
+above a cutoff energy $E_c$ and extrapolated below it. If the gap survives, the method adds information
+beyond what SAMC found; if it does not, SAMC has done the work. This is the decisive experiment. Fits of
+$\Delta_{\min}$ against $a\,b^{-n}$ and $a\,n^{-c}$, compared per instance.
+
+\textbf{E3, QAOA performance.} Probability of the optimum $P_{\rm opt}$ and approximation ratio for depth
+$p=1$ to $20$ with trained angles, and annealing for a range of total times. Time to solution
+$\mathrm{TTS}_{99}=t\ln0.01/\ln(1-P_{\rm opt})$ counts shots and the SAMC cost. Angle transfer between
+networks.
+
+\textbf{E4, surrogate and hardware.} Surrogate diagnostics on every instance. On IBM hardware, synthetic
+10-junction networks and Fourteen Pipe (12 junctions) at $k=2$ to $4$ and depth 1 to 2: standard against
+surrogate phase layers, with $P_{\rm opt}$ and leakage out of $\F$ caused by noise. The run time is
+estimated on a simulator before any job is sent.
+
+\textbf{E5, Layer 3.} MPS simulation with the pipe-sparse surrogate on larger networks; the integer-weight
+knapsack with a penalty and a joint density of states $g(E,W)$ over objective and weight; quantum samples fed
+back into SAMC.
+
+\begin{table}[t]
+\begin{tabularx}{\textwidth}{@{}P{0.25\textwidth}L@{}}
+\toprule
+Factor & Levels \\
+\midrule
+Instances & Real networks (exact up to 37 junctions; MPS beyond), synthetic networks (10 to 30 junctions exact;
+larger by MPS), random integer-weight knapsacks (Layer 3). \\
+Mixer graph & Complete graph, pipe graph (ring for hardware routing). \\
+Cost transform & Identity; $f_\alpha$ with $\alpha\in\{1,0.5,0.3\}$; concave powers given the optimum;
+threshold. \\
+Density of states & Exact enumeration; SAMC with budget $B$; SAMC truncated at $E_c$. \\
+Phase layer & Exact $f(H_C)$; dense surrogate; pipe-sparse surrogate. \\
+Trainer & SPSA, SGLD, replica-exchange SGLD; the repository's TQA initialization with COBYLA as reference. \\
+Simulator & Exact feasible subspace; MPS with bond dimension 32, 64, 128; IBM hardware. \\
+Replication & 20 SAMC seeds per instance; 10 training seeds. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Outcomes and statistics.} Primary: $\Delta_{\min}$ and its scaling with $n$; $P_{\rm opt}$ and
+$\mathrm{TTS}_{99}$. Secondary: SAMC error in $\log G$; surrogate $R^2$; hardware leakage. Comparisons are
+paired across instances (Wilcoxon signed-rank test on log gap ratios, Holm correction across transforms),
+with bootstrap confidence intervals for scaling exponents.
+
+\textbf{Safeguards.} Identical normalization for every variant; controls given the optimum; SAMC cost
+included in every time; negative results reported (the constrained planted model already gives one).
+
+\textbf{Figures.} Gap against $s$ for one network and each transform; $\Delta_{\min}$ against $n$; SAMC
+estimate against the exact density of states; surrogate fit; $P_{\rm opt}$ against depth; training curves
+for SPSA, SGLD and replica-exchange SGLD; hardware results.
+
+\section*{4. Work plan to December 12}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}P{0.14\textwidth}L@{}}
+\toprule
+Day & Work \\
+\midrule
+Dec 4 & Proposal; pilot (mean-field models, seven networks, controls, surrogate); synthetic sweep. \\
+Dec 5 & Project code with tests: instance loader for the repository JSON format, feasible-subspace simulator,
+transforms, SAMC with swap moves on $\F$ (from the course SAMC module), check against exact enumeration.
+Write up the mechanism (Sections 2.3 and 2.6). \\
+Dec 6 & E2 with exact and SAMC densities of states, and the truncation experiment. \\
+Dec 7 & QAOA simulation with SPSA and SGLD training (E3). \\
+Dec 8 & Surrogate from SAMC samples; replica-exchange SGLD; transfer; hardware dry run and time estimate. \\
+Dec 9 & Hardware runs (E4); MPS pilot if time allows. \\
+Dec 10 & Figures and statistical analysis. \\
+Dec 11 & Write the 15-page paper. \\
+Dec 12 & Proofreading, reproducibility check, submission. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Decision gates.} December 6: if the SAMC estimate loses the gain that the exact density of states
+gives, the paper reports this and focuses on the mechanism and the exact-DOS study. If the gap shows no trend
+with size, the paper reports a negative scaling result together with the mechanism that explains it.
+December 8: hardware runs happen only if the surrogate circuits fit in the 10-minute budget.
+
+\textbf{Page allocation (15 pages).} Introduction 1.5; problem and QAOA background 1.5; methods (transform,
+SAMC, surrogate, training) 3; theory (mechanism, robustness) 2; results 5; discussion 1; references 1.
+
+\textbf{What you will need to defend.} SAMC and its convergence conditions; stochastic approximation and
+SPSA; SGLD and replica exchange; the adiabatic gap condition and Landau analysis; Weyl's inequality; the
+weighted regression behind the surrogate. Instances and generators come from your own repository and should
+be disclosed as prior code; the algorithm and all experiments are new.
+
+\textbf{Deliverables.} Code in \texttt{Project/Scripts} with tests, results and figures in
+\texttt{Project/Results} and \texttt{Project/Figures}, and the paper in LaTeX.
+
+\section*{Selected references}
+{\small
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=0pt,parsep=0pt]
+\item E. Farhi, J. Goldstone, S. Gutmann. A quantum approximate optimization algorithm. arXiv:1411.4028, 2014.
+\item S. Hadfield et al. From the quantum approximate optimization algorithm to a quantum alternating
+operator ansatz. \emph{Algorithms} 12(2):34, 2019.
+\item Z. Wang, N. Rubin, J. Dominy, E. Rieffel. XY mixers: analytical and numerical results for the quantum
+alternating operator ansatz. \emph{Phys. Rev. A} 101:012320, 2020.
+\item A. B\"artschi, S. Eidenbenz. Deterministic preparation of Dicke states. \emph{FCT 2019}, LNCS 11651,
+2019.
+\item J. Golden, A. B\"artschi, D. O'Malley, S. Eidenbenz. Threshold-based quantum optimization.
+\emph{IEEE QCE}, 2021. arXiv:2106.13860.
+\item G. Bridi, F. Marquezino. Analytical results for the quantum alternating operator ansatz with Grover
+mixer. arXiv:2401.11056, 2024.
+\item T. Albash, M. Kowalsky. Diagonal catalysts in quantum adiabatic optimization. \emph{Phys. Rev. A}
+103:022608, 2021.
+\item T. J\"org, F. Krzakala, J. Kurchan, A. C. Maggs, J. Pujos. Energy gaps in quantum first-order
+mean-field-like transitions. \emph{EPL} 89:40004, 2010.
+\item Y. Seki, H. Nishimori. Quantum annealing with antiferromagnetic fluctuations. \emph{Phys. Rev. E}
+85:051112, 2012.
+\item V. Choi. Avoid first order quantum phase transition by changing problem Hamiltonians. Preprint,
+arXiv:1010.1220, 2010.
+\item N. G. Dickson, M. H. S. Amin. Does adiabatic quantum optimization fail for NP-complete problems?
+\emph{Phys. Rev. Lett.} 106:050502, 2011.
+\item A. Villanueva, P. Najafi, H. J. Kappen. Why adiabatic quantum annealing is unlikely to yield
+speed-up. \emph{J. Phys. A}, 2023. arXiv:2212.13649.
+\item A. Braida et al. Unstructured adiabatic quantum optimization: optimality with limitations.
+\emph{Quantum} 9:1790, 2025.
+\item D. Headley, F. K. Wilhelm. Problem-size-independent angles for a Grover-driven quantum approximate
+optimization algorithm. \emph{Phys. Rev. A} 107:012412, 2023.
+\item B. A. Berg, T. Neuhaus. Multicanonical ensemble: a new approach to simulate first-order phase
+transitions. \emph{Phys. Rev. Lett.} 68:9, 1992.
+\item F. Wang, D. P. Landau. Efficient, multiple-range random walk algorithm to calculate the density of
+states. \emph{Phys. Rev. Lett.} 86:2050, 2001.
+\item F. Liang, C. Liu, R. J. Carroll. Stochastic approximation in Monte Carlo computation. \emph{J. Amer.
+Statist. Assoc.} 102:305--320, 2007.
+\item W. Deng, G. Lin, F. Liang. A contour stochastic gradient Langevin dynamics algorithm for simulations
+of multi-modal distributions. \emph{NeurIPS}, 2020.
+\item W. Deng, G. Lin, F. Liang. An adaptively weighted stochastic gradient MCMC algorithm for Monte Carlo
+simulation and global optimization. \emph{Stat. Comput.} 32:58, 2022.
+\item J. C. Spall. Multivariate stochastic approximation using a simultaneous perturbation gradient
+approximation. \emph{IEEE Trans. Automat. Control} 37:332--341, 1992.
+\item M. Welling, Y. W. Teh. Bayesian learning via stochastic gradient Langevin dynamics. \emph{ICML}, 2011.
+\item W. Deng, Q. Feng, L. Gao, F. Liang, G. Lin. Non-convex learning via replica exchange stochastic
+gradient MCMC. \emph{ICML}, 2020.
+\item G. Lin, Y. Wang, Z. Zhang. Multi-variance replica exchange SGMCMC for inverse and forward problems via
+Bayesian PINN. \emph{J. Comput. Phys.}, 2022. arXiv:2107.06330.
+\item H. Robbins, S. Monro. A stochastic approximation method. \emph{Ann. Math. Statist.} 22:400--407, 1951.
+\item V. S. Borkar. Stochastic approximation with two time scales. \emph{Systems Control Lett.} 29:291--294,
+1997.
+\item R. A. Horn, C. R. Johnson. \emph{Matrix Analysis}, 2nd ed. Cambridge University Press, 2013.
+\item D. Layden et al. Quantum-enhanced Markov chain Monte Carlo. \emph{Nature} 619:282--287, 2023.
+\item S. Speziali et al. Solving sensor placement problems in real water distribution networks using
+adiabatic quantum computation. \emph{IEEE QCE}, 2021. arXiv:2108.04075.
+\item Water Distribution System Research Database, University of Kentucky.
+\url{https://uknowledge.uky.edu/wdsrd/}
+\item G. Gallo, P. L. Hammer, B. Simeone. Quadratic knapsack problems. \emph{Math. Programming Study}
+12:132--149, 1980.
+\end{enumerate}
+}
+
+\end{document}

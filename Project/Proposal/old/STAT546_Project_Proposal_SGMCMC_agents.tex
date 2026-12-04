@@ -1,0 +1,368 @@
+% STAT 546 project proposal (working plan). Compile with pdfLaTeX; Overleaf default settings work.
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in,headheight=14pt]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx,array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\emergencystretch}{2em}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{STAT 546 \textbar{} Project proposal}
+\fancyhead[R]{December 3, 2026}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ind}{\mathbf{1}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\begin{document}
+
+{\LARGE\bfseries Coding Agents as Designers of Stochastic-Gradient MCMC Solvers\par}
+\vspace{6pt}
+{\large SGLD, SGHMC, replica exchange, contour and adaptively weighted SGLD, and extended SGLD for
+cardinality-constrained estimation\par}
+\vspace{10pt}
+
+\textbf{Deadline: December 12, 2026.}\quad Hardware: one 12-core workstation, CPU only; Gurobi (academic
+license) for exact optima. Language models: Claude Code, Codex and Antigravity through existing
+subscriptions. No model is trained or fine-tuned.
+
+\textbf{Research question.} Can LLM coding agents, used offline to write the hand-designed parts of
+stochastic-gradient MCMC (SG-MCMC) solvers, produce solvers that reach the exact optimum of
+cardinality-constrained estimation problems faster than the same course methods with tuned settings, on
+data sets the agents never saw? Which constraint-handling mechanisms do they choose, and what does it cost
+to require that their designs remain valid samplers?
+
+\textbf{Plain-language idea.} Choosing the best $k$ of $p$ predictors (best-subset selection) is a
+constrained optimization problem that is NP-hard in general. The course offers a family of solvers for
+such problems: Langevin dynamics with mini-batch gradients (SGLD), its momentum version (SGHMC), cyclical
+and replica-exchange variants, extended SGLD that samples inclusion masks and coefficients together, and
+adaptively weighted samplers built to escape local traps. Each comes with hand-made choices: how masks
+move, how noise and step size are scheduled, how energy is reweighted, how the constraint is enforced, and
+how mini-batch noise is controlled. We hand those choices to three coding agents. Each writes and revises
+code against training data sets under a fixed budget; the results are tested on new data sets and larger
+problems against exact optima from mixed-integer programming. The language models are never inside a
+solver: a model call takes seconds while a solver takes millions of steps, so the agents write code and
+the code runs at full speed. Improvement is a hypothesis to test. A tuned textbook method may win, and
+specialized best-subset solvers are reported as reference lines, not as the comparison the claims rest on.
+
+\section*{1. What we will build}
+
+A reproducible benchmark harness, the course SG-MCMC methods implemented from scratch as baselines, and an
+automated design loop in which each agent revises one file.
+
+\textbf{Why this is interesting.}
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=2pt]
+\item \emph{Two regimes in one problem family.} For least squares, $X^\top X$ and $X^\top y$ are
+sufficient: after one pass over the data the problem no longer depends on $N$, the coefficients can be
+profiled out exactly with SWEEP updates (Lecture 13), and what remains is a search over masks with
+$|\gamma|=k$, the same equality-cardinality structure as balanced bipartitioning. Logistic regression has no
+sufficient statistic, so profiling needs an inner optimization and mini-batch gradients are the cheap
+signal. This is the regime SG-MCMC was built for. The suite separates the difficulty of the discrete search
+from the difficulty of noisy gradients.
+\item \emph{Validity has an exact design space.} The complete recipe of Ma, Chen and Fox [3] characterizes
+the continuous dynamics that leave a target invariant through two matrices, a positive semidefinite
+diffusion $D$ and a skew-symmetric curl $Q$, plus a correction term that the course notes warn is lost
+when an adaptive matrix is inserted naively. On the valid track, agents design $D$, $Q$ and MH-corrected
+mask moves, and the harness checks the correction. On the free track they may write any heuristic.
+\item \emph{Ground truth and a known benchmark culture.} Exact MIP optima [13], strong specialized solvers
+[14,15], standard simulation settings [16], and time-to-solution analysis make the comparison honest.
+\end{enumerate}
+
+\begin{table}[t]
+\begin{tabularx}{\textwidth}{@{}P{0.25\textwidth}L@{}}
+\toprule
+Component & Purpose \\
+\midrule
+Problem suite & Cardinality-constrained least squares and logistic regression (core), simulated and real;
+balanced graph bipartitioning (transfer test). \\
+Reference optima & Gurobi mixed-integer programs certify optima where the gap closes; otherwise the best
+value from MIP, abess, L0Learn and long multi-start runs, flagged as best-known. \\
+Baseline solvers & Stochastic iterative hard thresholding (SGD with projection), SGLD, SGHMC, cyclical
+SGLD, replica-exchange SGLD, extended SGLD, contour and adaptively weighted SGLD, and SA, PT and SAMC on
+profiled masks; all in Numba. \\
+Tuned-settings control & The same training budget spent tuning each baseline's numeric settings by random
+search and SPSA [12]. This is the comparison that decides the main question. \\
+Design interface & One file: mask moves, diffusion and curl matrices, step and temperature schedules,
+energy weighting, constraint mechanism, gradient estimator. The harness owns the loop, mini-batching,
+seeds, timing and scoring. \\
+Designers & Claude Code (\texttt{claude -p}), Codex (\texttt{codex exec}) and the Antigravity CLI
+(\texttt{agy -p}), with the same prompt, rounds and budget. \\
+Evaluator & Separate process, single thread, hidden test data sets; records every run. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Layers.} Layer 1 is a complete paper on its own: least squares and logistic regression on
+simulated data, the valid track, and Claude Code and Codex against tuned baselines on held-out data sets.
+Layer 2 adds the free track, the Antigravity arm, larger $N$ and $p$, and two real data sets. Layer 3
+transfers final designs from $|\gamma|=k$ to the balance constraint of graph bipartitioning [28] without
+further design rounds, and adds ablations: one-shot design without feedback, and design without failure logs.
+
+\textbf{Research positioning.} LLM-designed heuristics for combinatorial optimization are an active area
+(FunSearch [20], EoH [21], ReEvo [22], EoH-S [23], G-LNS [24]), with known weakness on instances unlike the
+training set [23]. Several 2026 preprints apply Monte Carlo ideas to the search over programs itself
+[25,26], and one finds greedy acceptance as good as simulated annealing there [27]; this proposal uses a
+plain greedy outer loop. Best subset has mature exact and heuristic solvers [13--17]. The course SG-MCMC
+literature [1--9] proposes these samplers for multimodal optimization and variable selection. Targeted
+searches found no prior study of agents designing SG-MCMC samplers, or of SG-MCMC benchmarked against exact
+MIP optima for best subset; a fuller literature check is part of the work. The contribution is a
+controlled study, not a new program-search method.
+
+\section*{2. The model and the methods}
+
+\textbf{Constrained estimation problem.} Given data $\{(x_i,y_i)\}_{i=1}^N$ with $x_i\in\R^p$, solve
+\[
+\min_{\beta\in\R^p}\ L_N(\beta)=\sum_{i=1}^N \ell(y_i,x_i^\top\beta)
+\quad\text{subject to}\quad \|\beta\|_0\le k,\ \ |\beta_j|\le M,
+\]
+with squared-error or logistic loss $\ell$. Following extended SGLD (Lecture 20), write
+$\beta=\theta\odot\gamma$ with $\theta\in\R^p$ and a mask $\gamma\in\{0,1\}^p$ satisfying $|\gamma|=k$. The
+bound $M$ is needed for the MIP formulation [13] and is set well above the fitted coefficients.
+
+\textbf{Sampling target.} Every solver works with
+$\pi_T(\theta,\gamma)\propto\exp\{-U(\theta,\gamma)/T\}$ on $\{|\gamma|=k\}$, where
+$U(\theta,\gamma)=L_N(\theta\odot\gamma)+\|\theta\|^2/(2\sigma_0^2)$. As $T\to0$ the mass concentrates on
+the minimizers of $U$, which approach the constrained minimizers of $L_N$ as $\sigma_0$ grows. Every
+solver is scored by refitting its final support without the prior and evaluating $L_N$. A mini-batch $B$ of size $b$ gives the unbiased
+gradient $\widehat{\nabla U}=(N/b)\sum_{i\in B}\nabla\ell_i+\theta/\sigma_0^2$, with the prior counted once.
+
+\textbf{Profiled least squares.} For squared error with a flat prior on the active coefficients, the
+profiled energy $E(\gamma)=\min_\theta L_N(\theta\odot\gamma)$ is the Schur complement
+$y^\top y-y^\top X_\gamma(X_\gamma^\top X_\gamma)^{-1}X_\gamma^\top y$. Sweeping the Gram matrix on the
+indices in $\gamma$ produces it directly (Lecture 13; [18]). A swap move, removing $j$ and adding $l$, is
+one reverse sweep and one sweep, $O(p^2)$ work with no pass over the data. SA, PT and SAMC [10] then search
+masks exactly.
+
+\textbf{Valid continuous dynamics.} For a state $z$ (the coefficients, with momentum variables when used)
+and energy $H$ ($U/T$, plus a kinetic term when momentum is used), the stochastic differential equation
+\[
+dz=-\bigl[D(z)+Q(z)\bigr]\nabla H(z)\,dt+\Gamma(z)\,dt+\sqrt{2D(z)}\,dW_t,\qquad
+\Gamma_i(z)=\sum_j\partial_{z_j}\bigl(D_{ij}(z)+Q_{ij}(z)\bigr),
+\]
+leaves $\exp(-H)$ invariant whenever $D\succeq0$ and $Q=-Q^\top$ [3]. SGLD is $D=I$, $Q=0$;
+preconditioned and Riemannian variants change $D$; SGHMC adds momentum through $Q$. Euler steps with
+mini-batch gradients add discretization and gradient-noise bias, which the course quantifies on Gaussian
+targets (stationary variance $1/(1-h/2)$ for step $h$).
+
+\textbf{Mask updates.} Swap proposals keep $|\gamma|=k$ and are accepted with the MH ratio, using the exact
+full-data energy for least squares. With mini-batch energies the swap probabilities are biased because the
+mask marginal involves a log-sum of likelihoods (Lecture 20); the bias is measured, not assumed away.
+
+\textbf{Escaping local traps.} Adaptively weighted SGLD [7] samples
+$\tilde\pi(z)\propto e^{-U(z)/\tau}/\vartheta(U(z))^\zeta$, which multiplies the energy gradient by
+$1/\tau+\zeta\,\vartheta'(U)/\vartheta(U)$. On energy bins the ratio $\vartheta'/\vartheta$ is approximated
+by $(1-\vartheta_{j-1}/\vartheta_j)/\Delta u$, and $\vartheta$ is updated by stochastic approximation after
+each step; the lowest bin needs explicit regularization because the formal fixed point is not normalizable.
+Contour SGLD [6] uses the same flat-histogram idea, and replica-exchange SGLD [5] swaps a low- and a
+high-temperature chain with an acceptance rule corrected for noise in mini-batch energies.
+
+\textbf{Constraint handling.} The agents choose among, or combine, four mechanisms, each tied to a lecture.
+
+\begin{table}[t]
+\begin{tabularx}{\textwidth}{@{}P{0.2\textwidth}P{0.36\textwidth}L@{}}
+\toprule
+Mechanism & Construction & Course link \\
+\midrule
+Hard & Swap moves on $\{|\gamma|=k\}$ & MH on a restricted state space \\
+Projection & Keep the $k$ largest $|\beta_j|$ after each step (stochastic IHT [17]) & SGD with
+projection \\
+Penalty & Add $\rho(|\gamma|-k)^2$ and adapt $\rho$ by Robbins--Monro [11] & Stochastic approximation \\
+Relaxation & Spike-and-slab prior with prior annealing, then top-$k$ & Sparse deep learning [9] \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For the penalty, write $g(\gamma)=(|\gamma|-k)^2$, which vanishes exactly on the feasible set. Under
+$\pi\propto\exp\{-(U+\rho g)/T\}$,
+$\tfrac{d}{d\rho}P(g>0)=-E[g]\bigl(1-P(g>0)\bigr)/T\le0$, so the Robbins--Monro recursion
+$\rho_{t+1}=\Pi_{[0,\rho_{\max}]}[\rho_t+a_t(\ind\{g(\gamma_t)>0\}-\varepsilon)]$ has a monotone mean field
+and a unique root for any target infeasible fraction $\varepsilon$.
+
+\textbf{Two tracks.} On the \emph{valid} track an agent supplies $D$, $Q$ and mask proposals with their
+log proposal ratios. The harness checks $D\succeq0$ and $Q=-Q^\top$ at random points, compares the agent's
+$\Gamma$ with finite differences, and runs an invariance test where the target is exact: for least squares
+with $p=16$ and $k=4$ there are $\binom{16}{4}=1820$ masks, and with a Gaussian prior the coefficients
+integrate out in closed form, so the exact mask distribution is known. A design is admitted if its total
+variation distance from that distribution is within the range observed for plain SGLD at the same length.
+The test has limited power and cannot detect errors that appear only at larger $p$. On the \emph{free}
+track the agent may replace the solver with any single-threaded method. The gap between tracks measures
+what the guarantee costs.
+
+\textbf{Design loop.} Each design run has $R$ rounds (about 15, fixed after the pilot). In each round the
+agent sees the incumbent design, its training scores, diagnostics (acceptance and swap rates, energy-bin
+occupancy, feasible fraction, gradient variance) and failure logs, and returns a revised file. A revision
+must pass unit tests and, on the valid track, the checks above; it replaces the incumbent if its training
+score improves under common random numbers, with seeds refreshed each round.
+
+\section*{3. Experiments}
+
+\textbf{Data sets.} Simulations follow Hastie, Tibshirani and Tibshirani [16]: Gaussian predictors with
+$\Sigma_{ij}=\rho^{|i-j|}$, $\rho\in\{0,0.35,0.7\}$, signal-to-noise ratios from 0.25 to 4, and two patterns
+of nonzero coefficients. Logistic responses use the same linear predictors. Sizes are
+$N\in\{10^4,10^5,2\times10^5\}$, $p\in\{100,200,500\}$, $k\in\{5,10,15\}$. Agents train on a subset of
+cells; testing uses new data sets in the same cells and unseen cells with larger $p$ and stronger
+correlation. Two public tabular data sets, fixed at the protocol freeze, test real structure.
+
+\begin{table}[t]
+\begin{tabularx}{\textwidth}{@{}P{0.3\textwidth}L@{}}
+\toprule
+Controlled factor & Initial plan \\
+\midrule
+Baselines & The eleven course solvers above, each with textbook and tuned settings; abess, L0Learn and
+Gurobi as references. \\
+Designers & Claude Code, Codex, Antigravity; model versions recorded at the protocol freeze. \\
+Design runs & Three independent runs per designer and track; same prompt and number of rounds. \\
+Tracks & Valid (core) and free (Layer 2). \\
+Run budget & Single-thread CPU time, at three run lengths fixed by the timing pilot; data passes also
+recorded. \\
+Runs per data set & About 30, to estimate the success probability. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Primary outcomes.} A run succeeds if it reaches the reference objective within relative tolerance
+$10^{-6}$ with a feasible support. For success probability $p_s(t)$ at run length $t$, the time to solution
+with 99\% confidence is $\mathrm{TTS}_{99}(t)=t\ln(0.01)/\ln(1-p_s(t))$, minimized over the run-length grid
+[19]; data sets never solved are reported as censored. Secondary outcomes: objective gap at a fixed budget,
+agreement with the optimal support, and, separately, recovery of the true support and test error, because
+the best optimizer is not always the best estimator. Scaling in $p$ is summarized by the fitted base $b$ in
+$\log\operatorname{median}\mathrm{TTS}=a+p\log b$.
+
+\textbf{Cost accounting.} The budget is CPU time, because a design that holds the data in memory can
+compute outside any counting oracle. Baselines use Numba and designs may too, so that a faster
+implementation is not mistaken for a better algorithm. The design cost of every run is recorded (model
+calls, wall time, training CPU time), and the tuned-settings control receives the same training CPU time.
+
+\textbf{Safeguards.} Agents work in a sandbox holding only the training data sets, the design API and its
+tests; test data and reference optima are stored elsewhere and scored by a separate process. The harness,
+prompts and budgets are frozen with a git tag before the first design run, and every transcript and design
+version is saved. Claude wrote the harness and is also a designer; freezing and identical prompts limit
+that advantage but do not remove it, and the report will say so.
+
+\textbf{Statistical comparison.} Paired comparisons on the same test data sets: per-data-set log ratios of
+TTS between each final design and its tuned baseline, with bootstrap intervals that resample data sets and
+a Wilcoxon signed-rank check. Three design runs per designer are too few to rank designers formally, so
+designer differences are reported descriptively with every run shown. The train--test gap measures
+overfitting to the training cells.
+
+\textbf{Figures for the paper.} (1) Median TTS versus $p$ for each solver, with fitted bases; (2) paired
+ratios, design versus tuned; (3) least squares versus logistic, separating search difficulty from gradient
+noise; (4) valid versus free track; (5) which constraint mechanism each design used, with Robbins--Monro
+penalty paths; (6) transfer to bipartitioning; (7) a table of what each final design changed. The paper
+stays informative if the agents lose: it then measures how far careful tuning of the course methods goes,
+and how far they sit from MIP and specialized solvers.
+
+\section*{4. Work plan to December 12}
+
+\begin{tabularx}{\textwidth}{@{}P{0.17\textwidth}L@{}}
+\toprule
+Dates & Concrete outcome \\
+\midrule
+Dec 3--4 & Harness; simulation generator; Gurobi optima running in the background; Numba baselines; SWEEP
+profile; complete-recipe and invariance checks; timing pilot. \\
+Dec 4--5 & Tuned-settings control; freeze the protocol; start Claude Code and Codex runs on the valid
+track. \\
+Dec 5--7 & Antigravity runs and the free track; large-$N$ logistic cells; real data sets; held-out
+evaluation of every final design. \\
+Dec 7--8 & Transfer to bipartitioning; ablations; classify what each design changed; paired analyses. \\
+Dec 9 & Freeze results and figures. \\
+Dec 9--11 & Complete the 15-page LaTeX report; check every number against the saved logs. \\
+Dec 12 & Submission buffer. \\
+\bottomrule
+\end{tabularx}
+
+\textbf{Decision gates.} By December 4 the timing pilot fixes sizes so that evaluating one solver on the
+full test set takes under about 30 minutes on 12 cores, and Gurobi certifies optima for the core cells. By
+December 5 one design run must finish end to end. If an agent CLI cannot run headless (the Antigravity CLI
+has an open report of hanging without a terminal [29]), use the Gemini CLI for that arm or drop it and document
+the change. If rate limits bind, cut rounds per run before cutting runs. Cut real data, transfer and
+ablations before held-out evaluation or the validity checks.
+
+\textbf{Proposed 15-page allocation.} Introduction 1.5 pages; related work 1.5; problem and constraint
+handling 2; methods, including the design protocol and validity checks, 3; theory (complete recipe, SWEEP
+profile and swap cost, penalty monotonicity, mini-batch mask bias) 1.5; experimental design 1; results 3.5;
+discussion and limitations 1. References are extra if the instructor allows.
+
+\textbf{What you will learn.} How the complete recipe turns ``is this sampler valid?'' into checkable
+conditions; why mini-batches are exact for some operations and biased for others; how adaptive weighting
+and replica exchange trade bias for escape from local traps; how SWEEP turns best subset into a discrete
+search; how stochastic approximation drives every adaptive piece; how to benchmark randomized solvers with
+TTS, censoring and scaling fits; and how to evaluate AI-written algorithms without fooling yourself. Start
+from your Homework 7 SGLD and SGHMC code and Lectures 13, 20 and 21.
+
+\textbf{Deliverables.} Harness and frozen prompts; every agent transcript and design version; data
+generators, seeds and reference optima; evaluation logs; analysis scripts and figures; the LaTeX report.
+This proposal contains no completed experiments. AI is used throughout the implementation and writing as
+authorized.
+
+\section*{Selected references}
+\small
+\begin{enumerate}[leftmargin=1.6em,itemsep=0pt,parsep=0pt]
+\item Welling and Teh. Bayesian learning via stochastic gradient Langevin dynamics. ICML, 2011.
+\item Chen, Fox and Guestrin. Stochastic gradient Hamiltonian Monte Carlo. ICML, 2014.
+\item Ma, Chen and Fox. A complete recipe for stochastic gradient MCMC. NeurIPS, 2015.
+\item Zhang, Li, Zhang, Chen and Wilson. Cyclical stochastic gradient MCMC for Bayesian deep learning.
+ICLR, 2020.
+\item Deng, Feng, Gao, Liang and Lin. Non-convex learning via replica exchange stochastic gradient MCMC.
+ICML, 2020.
+\item Deng, Lin and Liang. A contour stochastic gradient Langevin dynamics algorithm for simulations of
+multi-modal distributions. NeurIPS, 2020.
+\item Deng, Lin and Liang. An adaptively weighted stochastic gradient MCMC algorithm for Monte Carlo
+simulation and global optimization. \emph{Statistics and Computing} 32:58, 2022.
+\item Song, Sun, Ye and Liang. Extended stochastic gradient Markov chain Monte Carlo for large-scale
+Bayesian variable selection. \emph{Biometrika} 107:997--1004, 2020.
+\item Sun, Song and Liang. Consistent sparse deep learning: theory and computation. \emph{JASA}
+117:1981--1995, 2022.
+\item Liang, Liu and Carroll. Stochastic approximation in Monte Carlo computation. \emph{JASA}
+102:305--320, 2007.
+\item Robbins and Monro. A stochastic approximation method. \emph{Ann.\ Math.\ Statist.} 22:400--407, 1951.
+\item Spall. Multivariate stochastic approximation using a simultaneous perturbation gradient
+approximation. \emph{IEEE Trans.\ Automatic Control} 37:332--341, 1992.
+\item Bertsimas, King and Mazumder. Best subset selection via a modern optimization lens. \emph{Ann.\
+Statist.} 44:813--852, 2016.
+\item Hazimeh and Mazumder. Fast best subset selection: coordinate descent and local combinatorial
+optimization algorithms. \emph{Operations Research} 68:1517--1537, 2020.
+\item Zhu, Wen, Zhang, Wang and Wang. A polynomial algorithm for best-subset selection problem.
+\emph{PNAS} 117:33117--33123, 2020.
+\item Hastie, Tibshirani and Tibshirani. Best subset, forward stepwise or lasso? Analysis and
+recommendations based on extensive comparisons. \emph{Statistical Science} 35:579--592, 2020.
+\item Blumensath and Davies. Iterative hard thresholding for compressed sensing. \emph{Appl.\ Comput.\
+Harmon.\ Anal.} 27:265--274, 2009.
+\item Goodnight. A tutorial on the SWEEP operator. \emph{The American Statistician} 33:149--158, 1979.
+\item R{\o}nnow et al. Defining and detecting quantum speedup. \emph{Science} 345:420--424, 2014.
+\item Romera-Paredes et al. Mathematical discoveries from program search with large language models.
+\emph{Nature} 625:468--475, 2024.
+\item Liu et al. Evolution of Heuristics: towards efficient automatic algorithm design using large language
+model. ICML, 2024. \url{https://arxiv.org/abs/2401.02051}.
+\item Ye et al. ReEvo: large language models as hyper-heuristics with reflective evolution. NeurIPS, 2024.
+\url{https://arxiv.org/abs/2402.01145}.
+\item Liu et al. EoH-S: evolution of heuristic set using LLMs for automated heuristic design. 2025.
+\url{https://arxiv.org/abs/2508.03082}.
+\item Zhao, Wang and Zeng. G-LNS: generative large neighborhood search for LLM-based automatic heuristic
+design. 2026. \url{https://arxiv.org/abs/2602.08253}.
+\item Jiang, Zhu and Zhu. SMCEvolve: principled scientific discovery via sequential Monte Carlo evolution.
+2026. \url{https://arxiv.org/abs/2605.15308}.
+\item Wang et al. Towards diverse scientific hypothesis search with large language models. ICML, 2026.
+\url{https://arxiv.org/abs/2606.10587}.
+\item Li. Greedy is a strong default: agents as iterative optimizers. 2026.
+\url{https://arxiv.org/abs/2603.27415}.
+\item Ramesh, Sundar, Dupont and Bernal Neira. Manuscript on quantum preconditioning of balanced graph
+bipartitioning, with supplementary penalty-threshold analysis. In preparation, 2026.
+\item Antigravity CLI headless mode. \url{https://antigravity.google/docs/cli/headless}.
+\end{enumerate}
+
+\end{document}
