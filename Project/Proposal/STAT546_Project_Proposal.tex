@@ -14,6 +14,11 @@
 \setlength{\parskip}{6pt}
 \renewcommand{\arraystretch}{1.15}
 \setlength{\emergencystretch}{2em}
+% Let large tables sit on text pages instead of half-empty float pages.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.85}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 
@@ -46,7 +51,8 @@ days); Gurobi for exact optima; Lean 4 with Mathlib for the formal proofs.
 algorithm (QAOA) so that the minimum annealing gap and the probability of sampling the optimum improve,
 without any knowledge of the optimum? Does the improvement grow with problem size, does it survive real
 hardware noise, and can the course's stochastic-approximation and stochastic-gradient MCMC methods train
-the resulting circuits?
+the resulting circuits? And does it beat the two usual alternatives: a penalty formulation with a
+well-chosen penalty, and standard QAOA trained on the conditional value at risk (CVaR)?
 
 \textbf{Plain-language idea.} Classical samplers stall at first-order phase transitions. The sampler must
 cross from a disordered phase that holds almost every state to an ordered phase that holds very few, and
@@ -83,8 +89,8 @@ quadratic by least squares, and the fit restricted to the pipes costs the same g
 Gurobi-proven optima for every instance and a generator that controls the size.
 \item \emph{Machine-checked foundations.} The properties the method relies on (the transform keeps the
 optimum and the ranking, the mixer keeps the constraint, the surrogate is exact for $k\le2$, and an error in
-the transform moves the gap by at most twice that error) are proved in Lean 4, and the Python tests check
-the code against the same statements.
+the transform moves the gap by at most twice that error), and the threshold that tunes the penalty
+baseline, are proved in Lean 4, and the Python tests check the code against the same statements.
 \end{enumerate}
 
 \begin{table}[!htbp]
@@ -110,18 +116,20 @@ pipe graph or a ring, phase separator $e^{-i\gamma f(H_C)}$ or its surrogate; an
 $p$. \\
 Training & SPSA \cite{spall} and SGLD driven by SPSA gradient estimates \cite{welling,roy}, with shot noise;
 COBYLA \cite{powell} from the TQA initialization \cite{sack} as a reference outside the course. \\
-Simulation and hardware & Three back ends (Section 2.9). SV: exact simulation in the
+Simulation and hardware & Three back ends (Section 2.10). SV: exact simulation in the
 $\binom{n}{k}$-dimensional feasible subspace (sparse matrices up to $5\times10^5$ states, matrix-free beyond),
 and Aer's statevector simulator, noiseless and with a device noise model, for the hardware circuits
-\cite{qiskit}. MPS: Aer's matrix product state simulator \cite{vidal,qiskit}, an approximate classical
-simulator for ring-mixer circuits on 30 to 100 qubits. Hardware: a designed experiment on IBM devices (E4). \\
+\cite{qiskit}; the penalty baseline needs all $2^n$ states and runs to about 24 qubits. MPS: Aer's matrix
+product state simulator \cite{vidal,qiskit}, an approximate classical simulator for ring-mixer circuits on 30
+to 100 qubits. Hardware: a designed experiment on IBM devices (E4). \\
 Formal verification & Lean 4 with Mathlib \cite{lean4,mathlib}: feasible-set size and constraint
 preservation, order preservation and reparametrization invariance of the transform, exactness of the
-surrogate for $k\le2$, the gap perturbation bound, the critical point $s^*$, and the SAMC normalization
-(Section 2.10). \\
-Baselines & Standard XY-QAOA; transforms that use no density of states but are given the exact optimum;
-the linear rank $G/|\F|$; threshold QAOA; classical simulated annealing, parallel tempering, SAMC and
-Gurobi. \\
+surrogate for $k\le2$, the gap perturbation bound, the critical point $s^*$, the SAMC normalization, and the
+exact penalty threshold with its worst-case bound (Section 2.11). \\
+Baselines & Standard XY-QAOA, also trained on CVaR \cite{cvar}; the penalty formulation with the
+transverse-field mixer over a range of penalties set by an exact threshold (Section 2.9); transforms that
+use no density of states but are given the exact optimum; the linear rank $G/|\F|$; threshold QAOA;
+classical simulated annealing, parallel tempering, SAMC and Gurobi (Section 2.8). \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -188,10 +196,11 @@ Section 2.6 gives the price.
 \textbf{Layers.} Layer 1 is a complete paper on its own: the mechanism (theory and exact numerics on
 mean-field models), SAMC estimation of the density of states on water-network feasible sets, and the gap
 and success-probability study on real networks and a synthetic size sweep from 10 to 30 junctions, with the
-controls and the truncation experiment of Section 3, and the Lean proofs of the transform's properties.
+controls and the truncation experiment of Section 3, the penalty baseline's gap across its penalty range
+with the exact threshold computed on every instance, and the Lean proofs of the transform's properties.
 Layer 2 adds the quadratic surrogate built from SAMC samples, circuit training with SPSA and SGLD (COBYLA as
-reference), transfer of angles between networks, MPS simulation at 30 to 100 qubits, the hardware
-experiment, and the remaining Lean theorems. Layer 3 (the integer-weight knapsack with a joint density of
+reference) on the mean and on CVaR, the penalty baseline in trained QAOA, transfer of angles between
+networks, MPS simulation at 30 to 100 qubits, the hardware experiment, and the remaining Lean theorems. Layer 3 (the integer-weight knapsack with a joint density of
 states over objective and weight, a loop in which quantum samples refine the SAMC estimate, and a Lean proof
 of Weyl's inequality if Mathlib does not already provide one) is future work and has no days in the plan.
 
@@ -208,7 +217,12 @@ first-order transitions, tuned by hand from instance structure; here the weights
 estimate and a regression. Headley and Wilhelm set Grover-mixer QAOA angles from the cost distribution
 \cite{headley}. Quantum-enhanced MCMC \cite{layden} uses quantum proposals inside classical chains, the
 opposite direction. The only quantum work on water-network sensor placement found uses annealing on a
-penalty QUBO \cite{speziali}.
+penalty QUBO \cite{speziali}. Constraint-preserving drivers were introduced to avoid penalty terms
+\cite{hen,hensarandy}, and the penalty weight is known to change the minimum gap \cite{roch}; Section 2.9
+measures that trade-off directly against the multicanonical arm, with the penalty range set by the
+threshold analysis of my earlier work on QAOA preconditioning \cite{ramesh}. CVaR training \cite{cvar} also
+favours the best solutions, but in the training loss rather than in the Hamiltonian, so it is a baseline
+rather than a precedent.
 
 \section*{2. The model and the methods}
 
@@ -230,8 +244,8 @@ jump between any two junctions in one step; on the pipe graph $M=E$ it may only 
 suits hardware connectivity. All commute with $\sum_iZ_i$, so the state never leaves $\operatorname{span}\F$.
 Annealing uses $H(s)=(1-s)H_M/\lambda_M+s\,f(H_C)$ on $s\in[0,1]$, with $\lambda_M$ the largest eigenvalue of
 $-H_M$; QAOA \cite{farhi,hadfield} alternates $e^{-i\gamma_\ell f(H_C)}$ and $e^{-i\beta_\ell H_M}$ for
-$\ell=1,\dots,p$. Every quantum variant uses the same normalization: $f$ in $[0,1]$ and mixer ground energy
-$-1$.
+$\ell=1,\dots,p$. Every quantum variant uses the same normalization: $f$ in $[0,1]$ (over $\F$ for the XY
+arms, over $\{0,1\}^n$ for the penalty arm of Section 2.9) and mixer ground energy $-1$.
 
 \textbf{2.3 The multicanonical transform.} Let $G(E)=|\{x\in\F: C(x)\le E\}|$, $v(x)=\log G(C(x))/\log|\F|\in[0,1]$
 (0 at a unique optimum, 1 at the worst solutions) and
@@ -333,13 +347,84 @@ initialization \cite{sack} of the repository, the usual practical choice.
 Angles trained on small networks are transferred to larger ones; the rank scale should make transfer easier
 than with raw costs, which have instance-specific scales.
 
-\textbf{2.8 Baselines and controls.} Standard XY-QAOA with $f$ the cost scaled to $[0,1]$; DOS-free concave
-transforms $((C-C^*)/(C_{\max}-C^*))^{1/2}$ and $^{1/4}$, which are given the exact optimum $C^*$ as an
-advantage; the linear rank $G(C(x))/|\F|$, which keeps the order but, without the logarithm, presses every good
-solution toward 0; threshold QAOA \cite{golden}; classical simulated annealing, parallel tempering, SAMC and
-Gurobi.
+\textbf{2.8 Baselines and controls.} Each baseline asks whether something simpler does the same job.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt]
+\item \emph{Standard XY-QAOA}, with $f$ the cost scaled to $[0,1]$ on $\F$: does the transform help at all?
+\item \emph{CVaR training} \cite{cvar}: the same circuit, with the angles trained on $\mathrm{CVaR}_\eta$, the
+mean of the best fraction $\eta\in\{0.1,0.25\}$ of the sampled costs, instead of the mean of all of them.
+CVaR puts the rank of the samples into the training loss and the transform puts it into the Hamiltonian,
+so this arm asks where the rank belongs. CVaR training of the log-rank circuit tests whether the two
+combine, and CVaR training of the penalty arm is the usual practice for penalty formulations. In SV the CVaR
+is computed exactly from the output distribution, and with shots from the samples; SPSA, SGLD and COBYLA use
+it unchanged. It changes the training only, not the Hamiltonian, so it enters E3, E3b and E4 but not E2.
+\item \emph{The penalty formulation} (Section 2.9): is a constraint-preserving mixer needed at all?
+\item \emph{Controls given the optimum}: the concave transforms $((C-C^*)/(C_{\max}-C^*))^{1/2}$ and $^{1/4}$,
+which use no density of states but are given the exact optimum $C^*$: do the counts add anything beyond
+stretching the low end?
+\item \emph{The linear rank} $G(C(x))/|\F|$, which keeps the order but, without the logarithm, presses every
+good solution toward 0: does the logarithm matter?
+\item \emph{Threshold QAOA} \cite{golden}: is the gain only that of the $\alpha\to\infty$ limit?
+\item \emph{Classical solvers}: simulated annealing, parallel tempering, SAMC and Gurobi, compared by time to
+solution in E3.
+\end{itemize}
 
-\textbf{2.9 Three back ends.} \emph{SV.} The feasible-subspace simulator evolves the
+\textbf{2.9 The penalty formulation and its penalty range.} The usual way to give QAOA a constraint is a
+penalty \cite{lucas}:
+\begin{equation*}
+C_\rho(x)=C(x)+\rho\,(|x|-k)^2,\qquad x\in\{0,1\}^n,
+\end{equation*}
+with the start $|+\rangle^{\otimes n}$ and the transverse-field mixer $-\tfrac1n\sum_iX_i$, so the state
+moves through all $2^n$ bit strings, and $f$ is $C_\rho$ scaled to $[0,1]$ over $\{0,1\}^n$. We use the
+equality form because every arm solves the problem on $\F$; the inequality form, with $\lceil\log_2(k+1)\rceil$
+slack qubits, is a check at the smallest sizes. A penalty arm is a fair baseline only at a sensible $\rho$.
+In my earlier work on QAOA preconditioning \cite{ramesh}, three thresholds (worst case, almost sure and per
+instance) bracketed the useful penalty range for balanced graph partitioning, and the per-instance one was
+far below the worst case. The same analysis here gives:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt]
+\item \emph{An exact threshold.} With $C^*_m=\min_{|x|=m}C(x)$, let
+\begin{equation*}
+\rho^*=\max_{m\neq k}\frac{C^*_k-C^*_m}{(m-k)^2}.
+\end{equation*}
+For $\rho>\rho^*$ every minimizer of $C_\rho$ is feasible and the minimizers are those of the constrained
+problem; for $\rho<\rho^*$ every minimizer is infeasible (Lean T8). In \cite{ramesh} the per-instance
+threshold came from exhaustive enumeration; $\rho^*$ needs only Gurobi optima at a few cardinalities near
+$k$, because the term for $m$ is at most $(C^*_k-\min_xC)/(m-k)^2$ and the search stops once that bound falls
+below the running maximum. It is computed for every instance, including the 45 real networks up to 964
+junctions.
+\item \emph{A worst-case bound without a solver.} The weights are nonnegative, so removing one sensor from a
+placement with too many raises $C$ by at most $W_i=\sum_{j:(i,j)\in E}w_{ij}$, adding one to a placement with
+too few raises it by at most $c_i$, and either step lowers the penalty by at least $\rho$. Hence
+$\rho^*\le\rho_{\rm det}=\max_i\max(c_i,W_i)$ (Lean T9), and $\rho_{\rm det}/\rho^*$ measures how much a
+worst-case choice overpays.
+\item \emph{Cost against penalty.} A larger $\rho$ is safer for feasibility but squeezes the cost. After
+scaling, the feasible solutions occupy only the fraction
+\begin{equation*}
+\kappa(\rho)=\frac{\max_{\F}C-\min_{\F}C}{\max_xC_\rho-\min_xC_\rho}
+\end{equation*}
+of the range, and the penalty term alone spans $\rho\max(k,n-k)^2$, so $\kappa$ falls as $\rho$ or $n$ grows;
+the XY arms have $\kappa=1$. For $\rho>\rho^*$ the gap at $s=1$ is the difference between the two lowest
+values of $f$, which is at most $\kappa(\rho)$ times the final gap of the standard XY arm, and the minimum gap
+cannot exceed it. Too small a penalty gives the wrong ground state and too large a penalty a small gap
+\cite{roch}.
+\end{itemize}
+The cost-against-penalty curve is measured directly: $\Delta_{\min}$, $P_{\rm opt}$, the fraction of feasible
+samples and the approximation ratio among them, at $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ and at
+$\rho_{\rm det}$. Below $\rho^*$ the ground state is infeasible, so only $P_{\rm opt}$ and the feasible fraction
+are reported there. The penalty arm enters every other comparison at its best $\rho$ on this grid, chosen
+per instance with knowledge of $\rho^*$, an advantage the multicanonical arm does not get.
+
+\emph{At every size each back end allows.} SV needs the full $2^n$ space, with a matrix-free product ($X_i$
+flips bit $i$ and the cost is diagonal): the full grid to 20 qubits and the best $\rho$ to about 24 (a
+$2^{24}$ vector is 134 MB in double precision), against $2.5\times10^6$ feasible states for the XY arms. That
+covers the synthetic networks of 10 to 20 junctions and seven real networks of 12 to 24 junctions (Fourteen
+Pipe to Apulia, 14 instances). MPS
+takes 30 to 100 qubits. The penalty phase depends on $x$ only through $|x|$, so it is an exact matrix
+product operator of bond dimension $n+1$, but Aer applies it as $n(n-1)/2$ two-qubit gates, most of them
+long range, which is this arm's bottleneck. On hardware a swap network applies all pairs, the pipe terms
+included, in $3n(n-1)/2$ two-qubit gates per layer: 84 to 198 at 8 to 12 junctions. The threshold
+$\rho^*$, $\rho_{\rm det}$ and $\kappa(\rho^*)$ need no quantum simulation and are reported for every instance.
+
+\textbf{2.10 Three back ends.} \emph{SV.} The feasible-subspace simulator evolves the
 $\binom{n}{k}$-dimensional state exactly and gives the gaps of E1 and E2 and the trained QAOA of E3. Aer's
 statevector simulator runs the hardware circuits gate by gate, noiseless and with a device noise model, as a
 check on the transpiled circuits. \emph{MPS.} Aer's matrix product state method \cite{vidal,qiskit} stores
@@ -352,7 +437,7 @@ $\chi\in\{32,64,128\}$ and report the discarded weight; a result counts only if 
 the next and agrees with SV where both run. \emph{Hardware.} IBM Open Plan devices run the same circuits
 (E4).
 
-\textbf{2.10 Formal verification in Lean 4.} The statements the method relies on are proved in Lean 4 with
+\textbf{2.11 Formal verification in Lean 4.} The statements the method relies on are proved in Lean 4 with
 Mathlib \cite{lean4,mathlib}. The project pins the Mathlib release of my earlier Lean work, so the compiled
 library is downloaded rather than rebuilt. For a cost $C$ on a finite feasible set:
 \begin{enumerate}[label=T\arabic*,leftmargin=2.2em,itemsep=1pt,topsep=1pt]
@@ -377,6 +462,12 @@ positive for $s<s^*$ and negative for $s>s^*$, with $s^*=1/(1+w/\ln2)$.
 \item \emph{SAMC bookkeeping.} The update of Section 2.4 keeps $\sum_i\theta_i$ fixed when
 $\sum_i\bar\pi_i=1$, and the normalized estimate $\hat g_i=\binom{n}{k}e^{\theta_i}/\sum_je^{\theta_j}$ does
 not depend on the additive constant in $\theta$.
+\item \emph{Exact penalty threshold.} For any $C$ on $\{0,1\}^n$ and $\rho^*$ as in Section 2.9: if
+$\rho>\rho^*$, every minimizer of $C_\rho$ lies in $\F$ and the minimizers of $C_\rho$ are those of $C$ on $\F$;
+if $\rho<\rho^*$, no minimizer of $C_\rho$ lies in $\F$.
+\item \emph{Worst-case penalty bound.} If every $c_i$ and $w_{ij}$ is nonnegative, every $x\notin\F$ has a
+neighbour at Hamming distance 1 with a strictly smaller $C_\rho$ whenever $\rho>\rho_{\rm det}$; hence
+$\rho^*\le\rho_{\rm det}$.
 \end{enumerate}
 Lean checks these exact statements. It does not check the floating-point code or the convergence of SAMC,
 which rests on the theorem of \cite{samc}. Each theorem has a matching property test in the Python suite, so
@@ -395,7 +486,9 @@ With the complete-graph mixer each feasible state has $k(n-k)$ neighbours, so at
 stored matrix would have 3 to $4\times10^8$ nonzeros, more than this machine holds. Instances up to
 $5\times10^5$ states use sparse matrices; larger real networks, up to $2.5\times10^6$ states, use a matrix-free
 Numba product with Lanczos as time allows. Both mixers, every transform and control, exact and
-SAMC-estimated density of states.
+SAMC-estimated density of states. The penalty arm (Section 2.9): $\Delta_{\min}$ across $\rho/\rho^*$ to 20
+qubits and at its best $\rho$ to about 24, in the full $2^n$ space; $\rho^*$, $\rho_{\rm det}$ and
+$\kappa(\rho^*)$ on every instance.
 
 \emph{Truncation, the decisive experiment.} The density of states is hidden below a cutoff $E_c$ chosen so
 that the best 10, 100 or 1000 feasible solutions are unseen, and filled in by one of two rules. Under the
@@ -410,13 +503,18 @@ optimum $P_{\rm opt}$ and approximation ratio for depth $p=1$ to $20$ with train
 a range of total times. Time to solution $\mathrm{TTS}_{99}=t\ln0.01/\ln(1-P_{\rm opt})$ counts shots and the
 SAMC cost, and is compared with the wall-clock time of the repository's simulated annealing, parallel
 tempering and SAMC on the same instances. SPSA against SGLD at equal numbers of circuit evaluations, COBYLA as
-reference; angle transfer between networks.
+reference; angle transfer between networks. With the same budget of circuit evaluations: CVaR training
+($\eta=0.1,0.25$) of the standard, log-rank and penalty circuits; the penalty arm across $\rho/\rho^*$ to 20
+qubits with trained angles and at its best $\rho$ to about 24 with transferred angles. For the penalty arm
+$P_{\rm opt}$ counts every shot, and the feasible fraction and the approximation ratio among feasible samples
+are reported beside it.
 
 \textbf{E3b, beyond SV with MPS.} The ring-mixer, pipe-sparse circuits, with angles transferred from small
 networks, run on MPS for synthetic networks of 30 to 100 junctions and real networks up to about 100
 junctions, where SV cannot go. Measures: approximation ratio and probability of the Gurobi optimum against
 depth $p=1$ to 5, the discarded weight, and stability across $\chi$. MPS is first checked against SV on every
-instance where both run.
+instance where both run. The CVaR-trained angles and the penalty arm at its best $\rho/\rho^*$ are carried to
+the same sizes; the penalty arm counts only where its long-range phase layer is stable across $\chi$.
 
 \textbf{E4, noise and hardware.} Low-depth circuits do not test the gap. They test whether the surrogate's
 phase layer and the trained angles give better samples at fixed depth under real noise, and how much
@@ -427,23 +525,27 @@ probability leaks out of $\F$.
 fixed by transpilation on December 7.
 \item \emph{Instances.} Six small synthetic networks (8 to 12 junctions, $k=2$ or 3) from the pull-request
 \#20 generator, with Fourteen Pipe (12 junctions) if its transpiled circuit is shallow enough.
-\item \emph{Arms.} Standard cost, log-rank surrogate ($\alpha=1$) and the square-root control, each with
-angles trained in noiseless simulation.
+\item \emph{Arms.} Three core arms: standard cost, log-rank surrogate ($\alpha=1$) and the square-root
+control. Two added arms: the standard circuit with CVaR-trained angles ($\eta=0.1$), and the penalty arm at
+its best $\rho$ ($|+\rangle^{\otimes n}$ start, transverse-field mixer, a swap-network phase layer of 84 to
+198 two-qubit gates). Every arm has angles trained in noiseless simulation.
 \item \emph{Measures.} $P_{\rm opt}$ and approximation ratio over all shots and after keeping only shots with
-$|x|=k$ (symmetry verification \cite{bonet}); the leakage rate out of $\F$; readout errors mitigated with M3
-\cite{nation}.
+$|x|=k$ (symmetry verification \cite{bonet} for the XY arms, the usual post-selection for the penalty arm);
+the feasible fraction, which for the XY arms is one minus the leakage out of $\F$; readout errors mitigated
+with M3 \cite{nation}.
 \item \emph{Design.} All arms of an instance run in the same job in random order, and the design is repeated
 in three blocks (on a second device if the plan allows), so drift and device effects are blocked. 4000 shots
-per circuit; six instances, three arms, two depths and three blocks give 108 circuits. The first job measures
-the QPU time per circuit and the rest of the 10 minutes is allocated from it; the account's remaining minutes
-are checked before each block.
+per circuit; six instances, five arms, two depths and three blocks give 180 circuits, 108 of them for the
+core arms. The first job measures the QPU time per circuit and the rest of the 10 minutes is allocated from
+it; if 180 circuits do not fit, the two added arms run at depth 1 only (144 circuits). The account's
+remaining minutes are checked before each block.
 \item \emph{Noisy simulation.} The same circuits run on Aer's statevector simulator with the device's noise
 model \cite{qiskit}. Where hardware and noisy simulation agree, the noisy simulator carries the comparison to
 sizes and depths beyond the hardware budget; where they disagree, that is reported.
 \end{itemize}
 
 \textbf{E5, verification.} The Lean library builds with no \texttt{sorry}. The paper lists each statement T1
-to T7 as proved, or, for Weyl's inequality only, as an explicit hypothesis. The matching Python property tests
+to T9 as proved, or, for Weyl's inequality only, as an explicit hypothesis. The matching Python property tests
 run in the continuous-integration suite with the rest of the code.
 
 \begin{table}[!htbp]
@@ -452,15 +554,18 @@ run in the continuous-integration suite with the rest of the code.
 Factor & Levels \\
 \midrule
 Instances & SV: real networks (sparse up to $5\times10^5$ states, matrix-free to $2.5\times10^6$) and synthetic
-networks (10 to 30 junctions). MPS: synthetic and real networks of 30 to 100 junctions. Hardware: small
-synthetic networks (8 to 12 junctions). \\
-Mixer graph & Complete graph, pipe graph, ring (MPS and hardware). \\
-Cost transform & Identity; $f_\alpha$ with $\alpha\in\{1,0.5,0.3\}$; concave powers given the optimum; linear
-rank; threshold. \\
+networks (10 to 30 junctions); the penalty arm in the full $2^n$ space to about 24 qubits. MPS: synthetic
+and real networks of 30 to 100 junctions. Hardware: small synthetic networks (8 to 12 junctions). The
+penalty threshold: every instance. \\
+Mixer & XY on the complete graph, the pipe graph or a ring (MPS and hardware); the transverse field
+$-\tfrac1n\sum_iX_i$ for the penalty arm. \\
+Cost & Identity; $f_\alpha$ with $\alpha\in\{1,0.5,0.3\}$; concave powers given the optimum; linear rank;
+threshold; the penalty $C_\rho$ with $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ and $\rho_{\rm det}$. \\
 Density of states & Exact enumeration; SAMC with budget $B$; SAMC truncated at $E_c$ with the linear or flat
 rule. \\
 Phase layer & Exact $f(H_C)$; pipe-sparse surrogate; dense surrogate; Lasso-selected surrogate. \\
-Trainer & SPSA; SGLD with SPSA gradients; COBYLA from the TQA initialization (reference). \\
+Trainer and loss & SPSA; SGLD with SPSA gradients; COBYLA from the TQA initialization (reference). Loss:
+the mean, or $\mathrm{CVaR}_\eta$ with $\eta\in\{0.1,0.25\}$. \\
 Back end & SV (exact feasible subspace; Aer statevector, noiseless and with a device noise model); MPS (Aer,
 $\chi=32,64,128$); IBM hardware. \\
 Replication & 20 SAMC seeds per instance; 10 training seeds; three hardware blocks. \\
@@ -471,17 +576,23 @@ Replication & 20 SAMC seeds per instance; 10 training seeds; three hardware bloc
 \textbf{Outcomes and statistics.} Primary: $\Delta_{\min}$ and its scaling with $n$; $P_{\rm opt}$ and
 $\mathrm{TTS}_{99}$. Secondary: SAMC error in $\log G$, split into binning bias and Monte Carlo error; surrogate
 $R^2$ and tail error; hardware $P_{\rm opt}$, leakage and agreement with noisy simulation; MPS discarded
-weight, change across $\chi$ and agreement with SV; the status of each Lean statement. Comparisons are
-paired across instances (Wilcoxon signed-rank test on log gap ratios, Holm correction across transforms), with
-bootstrap confidence intervals for scaling exponents. Hardware arms are compared within blocks, with
-multinomial bootstrap intervals for $P_{\rm opt}$ and leakage.
+weight, change across $\chi$ and agreement with SV; the status of each Lean statement. For the baselines:
+$\rho^*$, $\rho_{\rm det}/\rho^*$ and $\kappa(\rho^*)$ against $n$ on every instance; $\Delta_{\min}$, $P_{\rm
+opt}$ and the feasible fraction against $\rho/\rho^*$; CVaR against mean training at equal circuit
+evaluations. Comparisons are paired across instances (Wilcoxon signed-rank test on log gap ratios, Holm
+correction across transforms and baselines), with bootstrap confidence intervals for scaling exponents; each
+baseline enters at its best setting (the penalty arm at its best $\rho$, CVaR at its best $\eta$). Hardware arms
+are compared within blocks, with multinomial bootstrap intervals for $P_{\rm opt}$ and leakage.
 
-\textbf{Safeguards.} Identical normalization for every variant; controls given the optimum; SAMC cost
-included in every time; hardware arms randomized within jobs; negative results reported (the constrained
-planted model already gives one).
+\textbf{Safeguards.} Identical normalization for every variant; controls given the optimum and the penalty
+arm its best $\rho$; equal budgets of circuit evaluations for every training loss; SAMC cost included in
+every time; hardware arms randomized within jobs; negative results reported (the constrained planted model
+already gives one, and a tuned penalty may win at small sizes).
 
 \textbf{Figures.} Gap against $s$ for one network and each transform; $\Delta_{\min}$ against $n$; SAMC
-estimate against the exact density of states; the gap-sensitivity trade-off across $\alpha$; surrogate fit;
+estimate against the exact density of states; the gap-sensitivity trade-off across $\alpha$; the
+cost-against-penalty curve ($\Delta_{\min}$ and $P_{\rm opt}$ against $\rho/\rho^*$, with the XY arms as
+reference lines) and $\rho^*$, $\rho_{\rm det}$ and $\kappa(\rho^*)$ against size; surrogate fit;
 $P_{\rm opt}$ against depth; training curves for SPSA and SGLD with COBYLA as reference; approximation ratio
 against size from MPS; hardware against noisy simulation, with and without post-selection; a table of the
 Lean statements and their status.
@@ -497,17 +608,19 @@ Day & Work \\
 Dec 4 & Proposal; pilot (mean-field models, seven networks, controls, surrogate); synthetic sweep. \\
 Dec 5 & Pilot scripts saved in the repository. Project code with tests: instance loader for the repository
 JSON format, feasible-subspace SV simulator (sparse and matrix-free), transforms, SAMC in Numba with swap
-moves, checked against exact enumeration. Qiskit and Aer installed. Lean project set up on the pinned
-Mathlib release; T2 and T6. \\
-Dec 6 & E1 on the experimental scale; E2 with exact and SAMC densities of states, and the truncation
-experiment. Lean T1, T3 and T7. Write up the mechanism (Sections 2.3 and 2.6). \\
-Dec 7 & Surrogates (bin-weighted, pipe-sparse, Lasso); QAOA on SV with SPSA, SGLD and COBYLA (E3);
-hardware circuits built, transpiled for the target device and run on noisy SV; MPS checked against SV; IBM
-minutes checked. Lean T4. \\
+moves, checked against exact enumeration; the matrix-free $2^n$ simulator for the penalty arm; $\rho^*$ and
+$\rho_{\rm det}$ for every instance with Gurobi, in the background. Qiskit and Aer installed. Lean project set
+up on the pinned Mathlib release; T2 and T6. \\
+Dec 6 & E1 on the experimental scale; E2 with exact and SAMC densities of states, the truncation
+experiment, and the penalty arm across $\rho/\rho^*$. Lean T1, T3, T7 and T8. Write up the mechanism
+(Sections 2.3 and 2.6). \\
+Dec 7 & Surrogates (bin-weighted, pipe-sparse, Lasso); QAOA on SV with SPSA, SGLD and COBYLA, on the mean
+and on CVaR, with the penalty arm (E3); hardware circuits for all five arms built, transpiled for the target
+device and run on noisy SV; MPS checked against SV; IBM minutes checked. Lean T4. \\
 Dec 8 & Hardware block 1, which also measures the cost per circuit; MPS at 30 to 100 junctions (E3b); angle
-transfer. Lean T5. \\
-Dec 9 & Hardware blocks 2 and 3; MPS continued; Python property tests for T1 to T7; Weyl's inequality in Lean
-as a stretch goal. \\
+transfer. Lean T5 and T9. \\
+Dec 9 & Hardware blocks 2 and 3; MPS continued, with the penalty arm; Python property tests for T1 to T9;
+Weyl's inequality in Lean as a stretch goal. \\
 Dec 10 & Figures and statistical analysis. \\
 Dec 11 & Write the 15-page paper. \\
 Dec 12 & Proofreading, reproducibility check, submission. \\
@@ -520,13 +633,15 @@ gives, the paper reports this and focuses on the mechanism and the exact-DOS stu
 with size, the paper reports a negative scaling result together with the mechanism that explains it.
 December 7: the hardware set is fixed from the transpiled two-qubit gate counts and the noisy-simulation
 results; an instance whose best arm cannot be told apart from uniform sampling of $\F$ in noisy simulation is
-dropped. December 8: after block 1, the remaining minutes are allocated to blocks 2 and 3; MPS results enter
-the paper only for settings that are stable across $\chi$. December 9: a Lean statement not proved by then is
+dropped, and the penalty arm runs only at depths where its noisy-simulation $P_{\rm opt}$ beats that bar.
+December 8: after block 1, the remaining minutes are allocated to blocks 2 and 3, with the two added arms
+cut to depth 1 if 180 circuits do not fit; MPS results enter the paper only for settings that are stable
+across $\chi$. December 9: a Lean statement not proved by then is
 reported as stated but unproved, not dropped.
 
 \textbf{Page allocation (15 pages).} Introduction 1.5; problem and QAOA background 1; methods (transform,
-SAMC, surrogate, training, back ends) 3; theory and formal verification 2.5; results 5, of which hardware 1
-and MPS 0.5; discussion 1; references 1.
+SAMC, surrogate, training, baselines and the penalty range, back ends) 3.5; theory and formal verification
+2; results 5, of which baselines 1, hardware 1 and MPS 0.5; discussion 1; references 1.
 
 \textbf{Course methods and theory the paper rests on.} SAMC and its convergence conditions; stochastic
 approximation and SPSA; SGLD; weighted least squares and the Lasso; the bootstrap and paired tests; and, from
@@ -549,6 +664,18 @@ alternating operator ansatz. \emph{Phys. Rev. A} 101:012320, 2020.
 2019.
 \bibitem{golden} J. Golden, A. B\"artschi, D. O'Malley, S. Eidenbenz. Threshold-based quantum optimization.
 \emph{IEEE QCE}, 2021. arXiv:2106.13860.
+\bibitem{cvar} P. K. Barkoutsos, G. Nannicini, A. Robert, I. Tavernelli, S. Woerner. Improving variational
+quantum optimization using CVaR. \emph{Quantum} 4:256, 2020.
+\bibitem{lucas} A. Lucas. Ising formulations of many NP problems. \emph{Front. Phys.} 2:5, 2014.
+\bibitem{hen} I. Hen, F. M. Spedalieri. Quantum annealing for constrained optimization. \emph{Phys. Rev.
+Applied} 5:034007, 2016.
+\bibitem{hensarandy} I. Hen, M. S. Sarandy. Driver Hamiltonians for constrained optimization in quantum
+annealing. \emph{Phys. Rev. A} 93:062312, 2016.
+\bibitem{roch} C. Roch, D. Ratke, J. N\"u{\ss}lein, T. Gabor, S. Feld. The effect of penalty factors of
+constrained Hamiltonians on the eigenspectrum in quantum annealing. \emph{ACM Trans. Quantum Comput.} 4:1--18,
+2023.
+\bibitem{ramesh} A. Ramesh, B. Sundar, M. Dupont, D. E. Bernal Neira. Quantum preconditioning for constrained
+optimization problems. Manuscript in preparation, 2026.
 \bibitem{bridi} G. Bridi, F. Marquezino. Analytical results for the quantum alternating operator ansatz with Grover
 mixer. arXiv:2401.11056, 2024.
 \bibitem{albash} T. Albash, M. Kowalsky. Diagonal catalysts in quantum adiabatic optimization. \emph{Phys. Rev. A}
