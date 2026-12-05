@@ -228,13 +228,16 @@ s7 = d.figure(
     "Near the typical energy the log-count is an entropy, so the transform turns a jump into a smooth slide",
     str(FIG / "mechanism.png"), kicker="THEORY · WHY THE TRANSFORM HELPS",
     caption="Semiclassical energy per spin of the p = 3 model, −(1 − s)√(1 − m²) + s·f(m), with costs on [0, 1]. "
-            "Left: two separated minima, so the state must tunnel. Right: the minimum leaves m = 0 smoothly at "
-            "s* = 1/(1 + 1/ln 2).",
+            "Left: two separated minima, so the state must tunnel. Right: one minimum, which leaves m = 0 "
+            "continuously at s* = 1/(1 + 1/ln 2).",
 )  # fmt: skip
 d.set_notes(s7, [
     SRC + ", Section 2.3. Near the typical energy log G = N[ln 2 − m²/2 + O(m⁴)], so 1 − v = m²/(2 ln 2). With range w "
     "per spin the m² coefficient changes sign at s* = 1/(1 + w/ln 2): 0.409 for w = 1 (shown), 0.257 for the pilot's "
-    "w = 2, where the numerics put the minimum gap at s = 0.26.",
+    "w = 2, where the numerics put the minimum gap at s = 0.26. At s* the m⁴ coefficient is s*·w/(24 ln 2) > 0.",
+    "Globally: with u = artanh m the stationarity condition is sinh(u)/u = s·w/((1 − s) ln 2). The left side increases "
+    "strictly from 1, so the minimum stays at m = 0 for s ≤ s* and is unique for s > s*, growing as √(s − s*). No "
+    "distant minimum can take over.",
     "Figure: Project/Slides/make_proposal_figures.py, fig_mechanism (large-N formulas, not a simulation).",
 ])  # fmt: skip
 
@@ -269,7 +272,7 @@ d.set_placeholder(ph, "References", ["Tibshirani (1996), JRSS B 58, 267 · Horn 
 panel(s9, 0.40, 1.95, 6.17, 4.30, "Quadratic surrogate",
       ["Least squares on SAMC samples, equal weight per energy bin",
        "Pipe edges only: the same gates as standard QAOA",
-       "All pairs: n(n − 1)/2 R_ZZ gates per layer; R² = 0.96 to 0.99 in the pilot",
+       "All pairs: n(n − 1)/2 R_ZZ gates per layer; exact for k ≤ 2; R² = 0.96 to 0.99 in the pilot",
        "A Lasso picks extra pairs under a gate budget (as in HW5)"], size=1500, name="Surrogate")  # fmt: skip
 card(s9, 6.76, 1.95, 6.17, 4.30).name = "Robustness card"
 text(s9, 6.98, 2.13, 5.7, 0.5, "Robustness (Weyl)", size=1800, bold=True, color="accent1").name = "Robustness heading"
@@ -285,6 +288,8 @@ spaced(text(s9, 6.98, 3.85, 5.7, 2.2,
 d.set_notes(s9, [
     SRC + ", Sections 2.5 and 2.6. The e^θ weights of the first draft would rebuild the uniform measure, where the low "
     "tail that decides the gap has almost no weight; equal weight per bin fits the sup-norm error in the Weyl bound.",
+    "Exactness for k ≤ 2 holds only with all pairs: a k = 2 state on two junctions with no pipe between them gets "
+    "b₀ + bᵢ + bⱼ in the pipe-only fit. Some synthetic and hardware instances have k = 2.",
 ])  # fmt: skip
 
 s10 = d.timeline(
@@ -300,6 +305,9 @@ s10 = d.timeline(
 d.set_notes(s10, [
     SRC + ", Section 2.7. Loss: expected transformed cost from shots; for α = 1 the expected normalized log-rank, on "
     "the same scale for every network. SGLD against SPSA at equal circuit evaluations isolates the Langevin noise.",
+    "SGLD step εₜ = aₜ and temperature Tₜ = T₀/ln(t + e). SPSA's own noise has variance about σ²/(2cₜ²) per component "
+    "and adds about εₜ·Var(ĝₜ)/2 to the temperature, so εₜ/(cₜ²Tₜ) → 0 is needed. Spall's gains give εₜ/cₜ² ∝ t^−0.4, "
+    "so a logarithmic Tₜ works; no run pairs a constant step with a shrinking cₜ. Runs report the effective temperature.",
     "The CVaR baseline (next slide) swaps this loss for the mean of the best fraction η of the sampled costs.",
 ])  # fmt: skip
 
@@ -423,10 +431,11 @@ for k, (head, lines) in enumerate([
                    "Aer statevector checks the hardware circuits, with a device noise model"]),
     ("MPS (Aer): larger", ["A chain of tensors whose bond dimension caps the entanglement",
                            "Ring mixer and pipe-only phase layer, 30 to 100 qubits",
-                           "The penalty arm's long-range gates are the hard case",
+                           "Penalty arm: a stretch goal, since long-range gates are the hard case",
                            "Kept only if stable across bond dimension 32, 64, 128 and equal to SV where both run"]),
     ("Hardware: noise", ["IBM Open Plan, 10 minutes", "Small networks, depth 1 and 2",
-                         "A blocked design of 108 to 180 circuits", "Tests noise and leakage, not the gap"]),
+                         "Block 1 (60 circuits) is the core; blocks 2 and 3 are a stretch goal",
+                         "Tests noise and leakage, not the gap"]),
 ]):
     panel(s13, 0.40 + k * 4.25, 1.95, 4.03, 4.30, head, lines, size=1400, name=f"Back end {k + 1}")
 d.set_notes(s13, [SRC + ", Section 2.10 and experiments E3, E3b and E4. The Dicke state is an exact MPS of bond "
@@ -435,15 +444,16 @@ d.set_notes(s13, [SRC + ", Section 2.10 and experiments E3, E3b and E4. The Dick
 
 s14, ph = d.new_slide("Title Only")
 d.set_placeholder(ph, "Kicker", "PLAN · HARDWARE EXPERIMENT")
-d.set_placeholder(ph, "Title", "The hardware runs are a blocked experiment that uses all 10 minutes")
+d.set_placeholder(ph, "Title", "The hardware runs are a blocked experiment, and block 1 alone is a complete comparison")
 d.set_placeholder(ph, "References", ["Bonet-Monroig et al. (2018), PRA 98, 062339 · Nation et al. (2021), PRX "
                                      "Quantum 2, 040326"])  # fmt: skip
 panel(s14, 0.40, 1.95, 6.17, 4.30, "Design",
       ["Six networks of 8 to 12 junctions, k = 2 or 3",
        "Core arms: standard cost, log-rank surrogate, square-root control",
        "Added arms: CVaR training, and the penalty at its best ρ",
-       "Depth 1 and 2; three blocks, arms in random order",
-       "4000 shots; 6 × 5 × 2 × 3 = 180 circuits, 108 of them core"], size=1500, name="Design")  # fmt: skip
+       "Depth 1 and 2, arms in random order, 4000 shots",
+       "Block 1: 6 × 5 × 2 = 60 circuits, the core result; blocks 2 and 3 (180 in all) are a stretch goal"],
+      size=1500, name="Design")  # fmt: skip
 panel(s14, 6.76, 1.95, 6.17, 4.30, "Measures",
       ["Probability of the optimum and approximation ratio",
        "Feasible fraction; keep only shots with |x| = k",
@@ -452,6 +462,8 @@ panel(s14, 6.76, 1.95, 6.17, 4.30, "Measures",
        "If 180 circuits do not fit, the added arms run at depth 1 (144)"], size=1500, name="Measures")  # fmt: skip
 d.set_notes(s14, [
     SRC + ", experiment E4. Low-depth circuits test samples under noise, not the adiabatic gap.",
+    "Blocks 2 and 3 repeat block 1 on later calibrations to block drift. They are stretch goals because Open Plan queue "
+    "times are outside the plan's control; block 1 on its own is a complete randomized comparison.",
     "The first job measures QPU time per circuit, and the rest of the 10 minutes is allocated from it. The penalty "
     "arm's swap-network phase layer has 3n(n − 1)/2 two-qubit gates (84 to 198 at 8 to 12 junctions); it runs only "
     "at depths where its noisy-simulation probability of the optimum beats uniform sampling of Fₖ.",
@@ -463,14 +475,15 @@ s15 = d.table(
      ["T1", "|Fₖ| = C(n, k); each XY term maps Fₖ into Fₖ", "The circuit never leaves the feasible set"],
      ["T2", "fα in [0, 1], increasing in C, unchanged by rescaling C", "The optimum and the ranking are kept"],
      ["T3", "fα → threshold oracle as α → ∞ (unique optimum)", "Links the family to threshold QAOA"],
-     ["T4", "For k ≤ 2 every function on Fₖ is quadratic", "The surrogate is exact there"],
+     ["T4", "For k ≤ 2 every function on Fₖ is an all-pairs quadratic", "The all-pairs surrogate is exact there"],
      ["T5", "Eigenvalue shift ≤ δ gives gap shift ≤ 2δ", "The robustness bound (Weyl from Mathlib, else assumed)"],
-     ["T6", "s* = 1/(1 + w/ln 2) is where the m² term changes sign", "The critical point of the mechanism"],
+     ["T6", "The m² term changes sign at s* = 1/(1 + w/ln 2); the m⁴ term is positive",
+      "The transition is continuous (global form: stretch)"],
      ["T7", "The SAMC update keeps Σθ fixed; normalization removes c", "The counts are well defined"],
      ["T8", "ρ > ρ*: every minimizer of C_ρ is feasible; ρ < ρ*: none is", "The penalty baseline is tuned right"],
      ["T9", "Nonnegative weights give ρ* ≤ ρ_det = maxᵢ max(cᵢ, Wᵢ)", "A worst case that needs no solver"]],
     kicker="PLAN · LEAN 4 VERIFICATION", col_w=[0.8, 6.55, 5.18], row_h=0.42, size=13, first_col=True,
-    caption="#print axioms must show no sorry. Each theorem has a matching Python property test.",
+    caption="T1 to T4 and T7 are short facts; T6, T8 and T9 carry arguments. No sorry; each has a Python property test.",
 )  # fmt: skip
 d.set_notes(s15, [SRC + ", Section 2.11 and E5. The project pins Mathlib v4.33.0, the release of Gurobi_QP/PenaltyProof. "
                   "Lean does not check SAMC convergence or the numerical code. T9: every infeasible x has a one-bit "
@@ -482,7 +495,7 @@ s16 = d.table(
      ["E1", "Does the m² analysis predict s* and the α < 1 regime?", "Exact mean-field models, n in the thousands"],
      ["E2", "Does the gap gain grow with size with SAMC counts?", "Water networks, truncation test, penalty sweep"],
      ["E3", "Better samples at fixed depth, and at 30 to 100 junctions?", "SV against CVaR and penalty arms, then MPS"],
-     ["E4", "Does the advantage survive real noise?", "The blocked hardware design and noisy SV"],
+     ["E4", "Does the advantage survive real noise?", "Hardware block 1 and noisy SV; two more blocks if time"],
      ["E5", "Are T1 to T9 proved?", "The Lean build with no sorry"]],
     kicker="PLAN · EXPERIMENTS", col_w=[0.8, 6.4, 5.33], row_h=0.6, size=15, first_col=True,
     caption="Paired comparisons across instances (Wilcoxon, Holm), bootstrap intervals for scaling exponents.",
@@ -493,14 +506,16 @@ s17 = d.table(
     "Eight days, with a decision gate on each of December 6, 7, 8 and 9",
     [["Day", "Work"],
      ["Dec 5", "Loader, SV simulators (feasible and 2ⁿ), SAMC, with tests; ρ* on every instance; Aer; Lean T2, T6"],
-     ["Dec 6", "E1, E2, truncation and the penalty sweep; Lean T1, T3, T7, T8. Gate: does SAMC keep the gain?"],
-     ["Dec 7", "Surrogates; QAOA with SPSA, SGLD, COBYLA on mean and CVaR; five hardware arms on noisy SV; T4"],
-     ["Dec 8", "Hardware block 1; MPS at 30 to 100 junctions; Lean T5, T9. Gate: budget for blocks 2 and 3"],
-     ["Dec 9", "Hardware blocks 2 and 3; the penalty arm on MPS; property tests T1 to T9; Weyl as a stretch goal"],
-     ["Dec 10–12", "Figures and statistics, the 15-page paper, proofreading and submission"]],
+     ["Dec 6", "E1, E2, truncation, penalty sweep; Lean T1, T3, T7, T8; write methods. Gate: does SAMC keep the gain?"],
+     ["Dec 7", "Surrogates; QAOA with SPSA, SGLD, COBYLA on mean and CVaR; hardware arms on noisy SV; T4; write E1, E2"],
+     ["Dec 8", "Hardware block 1; MPS for the XY arms; Lean T5, T9; write E3. Gate: budget for blocks 2 and 3"],
+     ["Dec 9", "Property tests. Stretch: hardware blocks 2, 3; penalty arm on MPS; global T6, Weyl. Write hardware, MPS"],
+     ["Dec 10–12", "Complete draft Dec 10; revision Dec 11; proofreading and submission Dec 12"]],
     kicker="PLAN · SCHEDULE", col_w=[1.6, 10.93], row_h=0.6, size=14, first_col=True,
 )  # fmt: skip
-d.set_notes(s17, [SRC + ", Section 4, including the decision gates."])
+d.set_notes(s17, [SRC + ", Section 4, including the decision gates. The paper is written as results arrive, so the "
+                  "complete draft exists on December 10. A stretch goal not finished on December 9 is left to future "
+                  "work."])  # fmt: skip
 
 # ------------------------------------------------------------------ CONCLUSIONS
 s18 = d.content(
