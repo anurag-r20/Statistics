@@ -1,0 +1,111 @@
+{
+ "version": 1,
+ "title": "Multicanonical QAOA for sensor placement in water networks",
+ "builds": [],
+ "pdf": {
+  "checks": [
+   {
+    "page": 1,
+    "text": "Multicanonical QAOA for sensor"
+   },
+   {
+    "page": 2,
+    "text": "Annealing slows down where"
+   },
+   {
+    "page": 3,
+    "text": "The project moves the multicanonical"
+   },
+   {
+    "page": 4,
+    "text": "Placing k sensors in"
+   },
+   {
+    "page": 5,
+    "text": "A Dicke start and"
+   },
+   {
+    "page": 6,
+    "text": "The transform keeps every"
+   },
+   {
+    "page": 7,
+    "text": "Near the typical energy"
+   },
+   {
+    "page": 8,
+    "text": "SAMC learns the counts"
+   },
+   {
+    "page": 9,
+    "text": "A quadratic refit keeps"
+   },
+   {
+    "page": 10,
+    "text": "The angles are trained"
+   },
+   {
+    "page": 11,
+    "text": "In mean"
+   },
+   {
+    "page": 12,
+    "text": "On water networks the"
+   },
+   {
+    "page": 13,
+    "text": "Three back ends answer"
+   },
+   {
+    "page": 14,
+    "text": "The hardware runs are"
+   },
+   {
+    "page": 15,
+    "text": "Lean 4 proves the"
+   },
+   {
+    "page": 16,
+    "text": "Five experiments, each"
+   },
+   {
+    "page": 17,
+    "text": "Eight days, with"
+   },
+   {
+    "page": 18,
+    "text": "The pilot is mixed"
+   },
+   {
+    "page": 19,
+    "text": "counts reshape the cost"
+   },
+   {
+    "page": 20,
+    "text": "Backup"
+   },
+   {
+    "page": 21,
+    "text": "An external review found"
+   },
+   {
+    "page": 22,
+    "text": "The experiments vary seven"
+   },
+   {
+    "page": 23,
+    "text": "Nine terms carry most"
+   },
+   {
+    "page": 19,
+    "text": "rames102@purdue.edu",
+    "target": "mailto:rames102@purdue.edu"
+   },
+   {
+    "page": 19,
+    "text": "secquoia.github.io",
+    "target": "https://secquoia.github.io/"
+   }
+  ]
+ }
+}
