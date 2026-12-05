@@ -1,0 +1,5 @@
+
+synthetic_wdn_020nodes_seed3_4cap.json: n=20 k=4 dim=4845 Emin=1.86627 (Gurobi 1.86627, match=True) E1-E0=5.05e-02 range=3.554
+  complete-XY std: 1.33e-02@s=0.92 (end 1.4e-02) | a=1: 4.83e-02@s=0.56 (end 8.2e-02) | a=0.5: 3.29e-02@s=0.74 (end 4.2e-02) | pow.5: 3.43e-02@s=0.65 (end 1.2e-01)
+  pipe-XY     std: 1.44e-02@s=0.98 (end 1.4e-02) | a=1: 2.90e-02@s=0.42 (end 8.2e-02) | a=0.5: 2.53e-02@s=0.49 (end 4.2e-02) | pow.5: 2.36e-02@s=0.53 (end 1.2e-01)
+  [12s]
