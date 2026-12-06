@@ -1,4 +1,4 @@
-"""Build the SECQUOIA deck on the STAT 546 project proposal (Project/Proposal, revision of December 5, 2026).
+"""Build the SECQUOIA deck on the STAT 546 project proposal (Project/Proposal, revision of December 6, 2026).
 
     .venv/bin/python Project/Slides/make_proposal_figures.py                              # figures
     ~/miniconda3/envs/pptx-tools/bin/python Project/Slides/build_proposal_deck.py          # source deck + manifest
@@ -28,8 +28,8 @@ from secquoia_deck import Deck, card, text  # noqa: E402
 FIG = HERE / "figures"
 OUT = HERE / "source" / "STAT546_Proposal_Deck.pptx"  # python-pptx source; deliver.ps1 saves the delivery copy
 TITLE = "Multicanonical QAOA for sensor placement in water networks"
-DATE = "December 5, 2026"
-SRC = "Source: Project/Proposal/STAT546_Project_Proposal.tex (revision of December 5, 2026)"
+DATE = "December 6, 2026"
+SRC = "Source: Project/Proposal/STAT546_Project_Proposal.tex (revision of December 6, 2026)"
 
 d = Deck(DECK / "assets" / "SECQUOIA_Template.potx", footer="Multicanonical QAOA · STAT 546 project proposal",
          date=DATE, document_title=TITLE, keep_components=False)  # fmt: skip
@@ -338,8 +338,8 @@ d.set_notes(sb, [
 
 sp, ph = d.new_slide("Title Only")
 d.set_placeholder(ph, "Kicker", "METHOD · THE PENALTY BASELINE")
-d.set_placeholder(ph, "Title", "The penalty baseline is tuned with an exact threshold, and a larger penalty squeezes "
-                               "the cost")
+d.set_placeholder(ph, "Title", "The penalty baseline is tuned at its exact threshold, and even there the cost keeps "
+                               "only 1 to 2% of the range")
 d.set_placeholder(ph, "References", ["Roch et al. (2023), ACM TQC 4 · Hen & Spedalieri (2016), PR Applied 5, 034007",
                                      "Ramesh, Sundar, Dupont & Bernal Neira, quantum preconditioning (manuscript)"])
 card(sp, 0.40, 1.95, 6.17, 4.30).name = "Threshold card"
@@ -359,8 +359,8 @@ eq(sp, 0.64, 3.35, 5.7, 1.0, [M.sup(R("ρ"), U("*")), U(" = "),
 spaced(text(sp, 0.62, 4.50, 5.7, 1.7,
             "C*ₘ is the best cost with exactly m sensors. Above ρ*, every minimizer is feasible and optimal; "
             "below it, none is (Lean T8)\n"
-            "Gurobi optima at counts near k give ρ* on every instance, up to 964 junctions\n"
-            "Worst case, no solver: ρ* ≤ ρ_det = maxᵢ max(cᵢ, Wᵢ) (Lean T9)",
+            "Gurobi gives ρ* on all 190 instances, up to 964 junctions; ρ* > 0 on the 95 smaller budgets\n"
+            "Worst case, no solver: ρ* ≤ ρ_det = maxᵢ max(cᵢ, Wᵢ − cᵢ) (T9)",
             size=1400), 6).name = "Threshold body"  # fmt: skip
 card(sp, 6.76, 1.95, 6.17, 4.30).name = "Squeeze card"
 text(sp, 6.98, 2.13, 5.7, 0.5, "Cost against penalty", size=1800, bold=True, color="accent1").name = "Squeeze heading"
@@ -372,14 +372,24 @@ eq(sp, 7.00, 2.70, 5.7, 1.0, [R("κ"), M.delim("(", ")", R("ρ")), U(" = "),
    size=PEQ, name="Squeeze fraction")  # fmt: skip
 spaced(text(sp, 6.98, 3.85, 5.7, 2.35,
             "The share of the scaled range left to the cost; κ = 1 for the XY arms\n"
-            "The penalty alone spans ρ·max(k, n − k)², so κ falls as ρ or n grows\n"
             "Above ρ*, the minimum gap is at most κ times the standard arm's final gap\n"
-            "Sweep ρ/ρ* from 0.5 to 8 and ρ_det; the arm competes at its best ρ",
+            "Measured at ρ*: median κ = 0.007 (real), 0.024 (synthetic)\n"
+            "Grid: ρ/ρ* = 0.5 to 8 and ρ_det if ρ* > 0; ρ/ρ_det = 0 to 1 if ρ* ≤ 0",
             size=1400), 6).name = "Squeeze body"  # fmt: skip
 d.set_notes(sp, [
     SRC + ", Section 2.9. The penalty arm starts in |+⟩ⁿ with the transverse-field mixer, so it moves through all 2ⁿ "
     "bit strings. ρ* follows from min over x of C_ρ = min over m of [C*ₘ + ρ(m − k)²]; the search over m stops once "
     "(C*ₖ − min C)/(m − k)² falls below the running maximum. Wᵢ is the total betweenness of the pipes at junction i.",
+    "ρ_det needs only nonnegative pipe weights: removing sensor i changes C by at most Wᵢ − cᵢ and adding it by at "
+    "most cᵢ. The cᵢ can be negative; 12 real instances on six networks (CA1, EPANET Net 2, Nineteen Pipe, Modified "
+    "Nineteen Pipe, PA1, WA1) have some cᵢ < 0, from negative junction demands, so the earlier max(cᵢ, Wᵢ) was wrong.",
+    "Measured on all 190 instances (Project/Results/thresholds, December 5), every Gurobi solve proven optimal: the "
+    "smaller budget of every network binds (ρ* > 0, 95 instances); the larger never does (28 tied, 67 slack). On "
+    "binding instances ρ_det/ρ* has median 16.6 (real) and 7.4 (synthetic), range 2.2 to 142, and m* = k + 1 always. "
+    "κ(ρ*) has median 0.007 and 0.024; on the 17 binding instances in SV range it is 0.036 to 0.18.",
+    "The grid stays in units of ρ* on binding instances because ρ_det/ρ* runs from 2.2 to 142, so a ρ_det grid would miss "
+    "the region just above ρ*. Tied and slack instances use ρ/ρ_det in {0, 0.01, 0.03, 0.1, 0.3, 1} and are reported "
+    "separately. The penalty alone spans ρ·max(k, n − k)², so κ falls as ρ or n grows.",
     "The three-threshold analysis follows the preconditioning manuscript (Quantum-Preconditioning-For-Constrained-"
     "Optimization-Problems, penalty parameter analysis): for balanced bipartitioning with weights in [0, 2] the "
     "worst-case and almost-sure thresholds are n/4, while the per-instance threshold, found by enumeration, has a "
@@ -481,12 +491,12 @@ s15 = d.table(
       "The transition is continuous (global form: stretch)"],
      ["T7", "The SAMC update keeps Σθ fixed; normalization removes c", "The counts are well defined"],
      ["T8", "ρ > ρ*: every minimizer of C_ρ is feasible; ρ < ρ*: none is", "The penalty baseline is tuned right"],
-     ["T9", "Nonnegative weights give ρ* ≤ ρ_det = maxᵢ max(cᵢ, Wᵢ)", "A worst case that needs no solver"]],
+     ["T9", "Pipe weights ≥ 0 give ρ* ≤ ρ_det = maxᵢ max(cᵢ, Wᵢ − cᵢ)", "A worst case that needs no solver"]],
     kicker="PLAN · LEAN 4 VERIFICATION", col_w=[0.8, 6.55, 5.18], row_h=0.42, size=13, first_col=True,
     caption="T1 to T4 and T7 are short facts; T6, T8 and T9 carry arguments. No sorry; each has a Python property test.",
 )  # fmt: skip
 d.set_notes(s15, [SRC + ", Section 2.11 and E5. The project pins Mathlib v4.33.0, the release of Gurobi_QP/PenaltyProof. "
-                  "Lean does not check SAMC convergence or the numerical code. T9: every infeasible x has a one-bit "
+                  "Lean does not check SAMC convergence or the numerical code. T9: with wᵢⱼ ≥ 0 and cᵢ of either sign, every infeasible x has a one-bit "
                   "neighbour with a smaller C_ρ once ρ > ρ_det."])  # fmt: skip
 
 s16 = d.table(
@@ -567,7 +577,7 @@ s22 = d.table(
     [["Factor", "Levels"],
      ["Instances", "SV: real and synthetic (penalty arm to 24 qubits); MPS: 30 to 100 junctions; hardware: 8 to 12"],
      ["Mixer", "XY on the complete graph, pipe graph or ring; transverse field for the penalty arm"],
-     ["Cost", "Identity; fα (α = 1, 0.5, 0.3); concave controls; linear rank; threshold; penalty, ρ/ρ* = 0.5 to 8"],
+     ["Cost", "Identity; fα (α = 1, 0.5, 0.3); concave controls; linear rank; threshold; penalty, ρ/ρ* 0.5 to 8 or ρ/ρ_det 0 to 1"],
      ["Density of states", "Exact; SAMC with budget B; SAMC truncated at E_c, linear or flat fill"],
      ["Phase layer", "Exact f(H_C); pipe-only, all-pairs or Lasso surrogate"],
      ["Trainer and loss", "SPSA; SGLD with SPSA gradients; COBYLA (reference); the mean or CVaR at η = 0.1, 0.25"],

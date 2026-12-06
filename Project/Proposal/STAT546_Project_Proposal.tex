@@ -25,7 +25,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{STAT 546 \textbar{} Project proposal}
-\fancyhead[R]{December 5, 2026 (revised)}
+\fancyhead[R]{December 6, 2026 (revised)}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 
@@ -90,7 +90,10 @@ Gurobi-proven optima for every instance and a generator that controls the size.
 \item \emph{A fair penalty baseline.} The usual alternative puts the constraint into the cost with a
 penalty. Here the penalty is tuned by its exact feasibility threshold $\rho^*$, computed from Gurobi optima at
 a few cardinalities rather than by enumeration, with a bound $\rho_{\rm det}$ that needs no solver
-(Section 2.9). Both are proved in Lean 4, with the short facts the transform relies on (Section 2.11).
+(Section 2.9). Both are proved in Lean 4, with the short facts the transform relies on (Section 2.11). On all
+190 instances the threshold already measures the price of a penalty: where it binds, even at $\rho^*$ the
+feasible solutions keep a median of only 0.7\% (real networks) and 2.4\% (synthetic) of the penalty arm's
+energy range.
 \end{enumerate}
 
 \begin{table}[!htbp]
@@ -407,11 +410,13 @@ threshold came from exhaustive enumeration; $\rho^*$ needs only Gurobi optima at
 $k$, because the term for $m$ is at most $(C^*_k-\min_xC)/(m-k)^2$ and the search stops once that bound falls
 below the running maximum. It is computed for every instance, including the 45 real networks up to 964
 junctions.
-\item \emph{A worst-case bound without a solver.} The weights are nonnegative, so removing one sensor from a
-placement with too many raises $C$ by at most $W_i=\sum_{j:(i,j)\in E}w_{ij}$, adding one to a placement with
-too few raises it by at most $c_i$, and either step lowers the penalty by at least $\rho$. Hence
-$\rho^*\le\rho_{\rm det}=\max_i\max(c_i,W_i)$ (Lean T9), and $\rho_{\rm det}/\rho^*$ measures how much a
-worst-case choice overpays.
+\item \emph{A worst-case bound without a solver.} The pipe weights are nonnegative, but the $c_i$ can have
+either sign: 12 real instances on six networks (CA1, EPANET Net 2, Nineteen Pipe, Modified Nineteen Pipe, PA1
+and WA1) have some $c_i<0$, from negative junction demands. With $W_i=\sum_{j:(i,j)\in E}w_{ij}$, removing
+sensor $i$ from a placement with too many changes $C$ by $-c_i+\sum_{j:(i,j)\in E}w_{ij}(1-x_j)\le W_i-c_i$,
+adding it to a placement with too few changes $C$ by at most $c_i$, and either step lowers the penalty by at
+least $\rho$. Hence $\rho^*\le\rho_{\rm det}=\max_i\max(c_i,W_i-c_i)$ (Lean T9), which needs only
+$w_{ij}\ge0$, and $\rho_{\rm det}/\rho^*$ measures how much a worst-case choice overpays.
 \item \emph{Cost against penalty.} A larger $\rho$ is safer for feasibility but squeezes the cost. After
 scaling, the feasible solutions occupy only the fraction
 \begin{equation*}
@@ -423,11 +428,20 @@ values of $f$, which is at most $\kappa(\rho)$ times the final gap of the standa
 cannot exceed it. Too small a penalty gives the wrong ground state and too large a penalty a small gap
 \cite{roch}.
 \end{itemize}
-The cost-against-penalty curve is measured directly: $\Delta_{\min}$, $P_{\rm opt}$, the fraction of feasible
-samples and the approximation ratio among them, at $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ and at
-$\rho_{\rm det}$. Below $\rho^*$ the ground state is infeasible, so only $P_{\rm opt}$ and the feasible fraction
-are reported there. The penalty arm enters every other comparison at its best $\rho$ on this grid, chosen
-per instance with knowledge of $\rho^*$, an advantage the multicanonical arm does not get.
+\emph{Three regimes.} $\rho^*$ can be positive, zero or negative. It is negative when $k$ sensors beat every
+other count, so the minimizers of $C$ itself lie in $\F$ and any $\rho\ge0$ works; it is zero when another
+count ties with $k$, so any $\rho>0$ works. These are the slack and tied regimes, and $\rho^*>0$ is the
+binding one; ties are judged within $10^{-6}$ of the feasible cost range. The cost-against-penalty curve is
+measured directly: $\Delta_{\min}$, $P_{\rm opt}$, the fraction of feasible samples and the approximation ratio
+among them. On binding instances the grid is $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ plus $\rho_{\rm det}$.
+It stays in units of $\rho^*$ because $\rho_{\rm det}/\rho^*$ runs from 2.2 to 142 across instances, so a grid
+in units of $\rho_{\rm det}$ would put the boundary $\rho=\rho^*$ at a different point on every instance and
+could miss the region just above it. Below $\rho^*$ the ground state is infeasible, so only $P_{\rm opt}$ and
+the feasible fraction are reported there. On tied and slack instances $\rho/\rho^*$ is undefined, and the grid
+is $\rho/\rho_{\rm det}\in\{0,0.01,0.03,0.1,0.3,1\}$, starting from no penalty; at $\rho=0$ a tied instance has
+an infeasible minimizer level with the optimum. The two groups are reported separately. The penalty arm
+enters every other comparison at its best $\rho$ on its grid, chosen per instance with knowledge of $\rho^*$,
+an advantage the multicanonical arm does not get.
 
 \emph{At every size each back end allows.} SV needs the full $2^n$ space, with a matrix-free product ($X_i$
 flips bit $i$ and the cost is diagonal): the full grid to 20 qubits and the best $\rho$ to about 24 (a
@@ -439,6 +453,16 @@ $|x|$, so it is an exact matrix product operator of bond dimension $n+1$, but Ae
 two-qubit gates, most of them long range, which is this arm's bottleneck. On hardware a swap network applies all pairs, the pipe terms
 included, in $3n(n-1)/2$ two-qubit gates per layer: 84 to 198 at 8 to 12 junctions. The threshold
 $\rho^*$, $\rho_{\rm det}$ and $\kappa(\rho^*)$ need no quantum simulation and are reported for every instance.
+
+\emph{Measured on all 190 instances} (December 5; every Gurobi solve proven optimal, and enumeration agrees
+to $10^{-11}$ on the 32 instances with $n\le22$). The regime follows the budget: the smaller budget of every
+network binds (95 instances), and the larger never does (28 tied, 67 slack). On binding instances
+$\rho_{\rm det}/\rho^*$ has median 16.6 on real networks and 7.4 on synthetic ones, the cheapest violation is
+always one sensor too many ($m^*=k+1$), and $\kappa(\rho^*)$ has median 0.007 and 0.024. Even at the oracle
+threshold, then, the feasible solutions keep under 2.5\% of the penalty arm's range in the median, and its
+final gap is at most that fraction of the standard XY arm's. On the 17 binding instances in SV range
+($n\le24$), $\kappa(\rho^*)$ is 0.036 to 0.18. On tied and slack instances no penalty is needed and
+$\kappa(0)$ has median 0.9.
 
 \textbf{2.10 Three back ends.} \emph{SV.} The feasible-subspace simulator evolves the
 $\binom{n}{k}$-dimensional state exactly and gives the gaps of E1 and E2 and the trained QAOA of E3. Aer's
@@ -483,9 +507,9 @@ not depend on the additive constant in $\theta$.
 \item \emph{Exact penalty threshold.} For any $C$ on $\{0,1\}^n$ and $\rho^*$ as in Section 2.9: if
 $\rho>\rho^*$, every minimizer of $C_\rho$ lies in $\F$ and the minimizers of $C_\rho$ are those of $C$ on $\F$;
 if $\rho<\rho^*$, no minimizer of $C_\rho$ lies in $\F$.
-\item \emph{Worst-case penalty bound.} If every $c_i$ and $w_{ij}$ is nonnegative, every $x\notin\F$ has a
-neighbour at Hamming distance 1 with a strictly smaller $C_\rho$ whenever $\rho>\rho_{\rm det}$; hence
-$\rho^*\le\rho_{\rm det}$.
+\item \emph{Worst-case penalty bound.} If every $w_{ij}$ is nonnegative (the $c_i$ may have either sign),
+every $x\notin\F$ has a neighbour at Hamming distance 1 with a strictly smaller $C_\rho$ whenever
+$\rho>\rho_{\rm det}=\max_i\max(c_i,W_i-c_i)$; hence $\rho^*\le\rho_{\rm det}$.
 \end{enumerate}
 T1 to T4 and T7 are short facts that pin down the definitions the code uses; T6, T8 and T9 carry the
 arguments of Sections 2.3 and 2.9, and T5 needs Weyl's inequality. Lean checks these exact statements. It
@@ -506,7 +530,7 @@ With the complete-graph mixer each feasible state has $k(n-k)$ neighbours, so at
 stored matrix would have 3 to $4\times10^8$ nonzeros, more than this machine holds. Instances up to
 $5\times10^5$ states use sparse matrices; larger real networks, up to $2.5\times10^6$ states, use a matrix-free
 Numba product with Lanczos as time allows. Both mixers, every transform and control, exact and
-SAMC-estimated density of states. The penalty arm (Section 2.9): $\Delta_{\min}$ across $\rho/\rho^*$ to 20
+SAMC-estimated density of states. The penalty arm (Section 2.9): $\Delta_{\min}$ across its penalty grid to 20
 qubits and at its best $\rho$ to about 24, in the full $2^n$ space; $\rho^*$, $\rho_{\rm det}$ and
 $\kappa(\rho^*)$ on every instance.
 
@@ -524,7 +548,7 @@ a range of total times. Time to solution $\mathrm{TTS}_{99}=t\ln0.01/\ln(1-P_{\r
 SAMC cost, and is compared with the wall-clock time of the repository's simulated annealing, parallel
 tempering and SAMC on the same instances. SPSA against SGLD at equal numbers of circuit evaluations, COBYLA as
 reference; angle transfer between networks. With the same budget of circuit evaluations: CVaR training
-($\eta=0.1,0.25$) of the standard, log-rank and penalty circuits; the penalty arm across $\rho/\rho^*$ to 20
+($\eta=0.1,0.25$) of the standard, log-rank and penalty circuits; the penalty arm across its grid to 20
 qubits with trained angles and at its best $\rho$ to about 24 with transferred angles. For the penalty arm
 $P_{\rm opt}$ counts every shot, and the feasible fraction and the approximation ratio among feasible samples
 are reported beside it.
@@ -534,7 +558,7 @@ networks, run on MPS for synthetic networks of 30 to 100 junctions and real netw
 junctions, where SV cannot go. Measures: approximation ratio and probability of the Gurobi optimum against
 depth $p=1$ to 5, the discarded weight, and stability across $\chi$. MPS is first checked against SV on every
 instance where both run. The CVaR-trained angles are carried to the same sizes. As a stretch goal, so is the
-penalty arm at its best $\rho/\rho^*$: its phase layer needs $n(n-1)/2$ long-range gates (4950 per layer at
+penalty arm at its best $\rho$: its phase layer needs $n(n-1)/2$ long-range gates (4950 per layer at
 $n=100$), and it counts only where it is stable across $\chi$.
 
 \textbf{E4, noise and hardware.} Low-depth circuits do not test the gap. They test whether the surrogate's
@@ -583,7 +607,8 @@ penalty threshold: every instance. \\
 Mixer & XY on the complete graph, the pipe graph or a ring (MPS and hardware); the transverse field
 $-\tfrac1n\sum_iX_i$ for the penalty arm. \\
 Cost & Identity; $f_\alpha$ with $\alpha\in\{1,0.5,0.3\}$; concave powers given the optimum; linear rank;
-threshold; the penalty $C_\rho$ with $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ and $\rho_{\rm det}$. \\
+threshold; the penalty $C_\rho$ with $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ and $\rho_{\rm det}$ where
+$\rho^*>0$, and $\rho/\rho_{\rm det}\in\{0,0.01,0.03,0.1,0.3,1\}$ where $\rho^*\le0$. \\
 Density of states & Exact enumeration; SAMC with budget $B$; SAMC truncated at $E_c$ with the linear or flat
 rule. \\
 Phase layer & Exact $f(H_C)$; pipe-sparse surrogate; dense surrogate; Lasso-selected surrogate. \\
@@ -601,7 +626,8 @@ $\mathrm{TTS}_{99}$. Secondary: SAMC error in $\log G$, split into binning bias 
 $R^2$ and tail error; hardware $P_{\rm opt}$, leakage and agreement with noisy simulation; MPS discarded
 weight, change across $\chi$ and agreement with SV; the status of each Lean statement. For the baselines:
 $\rho^*$, $\rho_{\rm det}/\rho^*$ and $\kappa(\rho^*)$ against $n$ on every instance; $\Delta_{\min}$, $P_{\rm
-opt}$ and the feasible fraction against $\rho/\rho^*$; CVaR against mean training at equal circuit
+opt}$ and the feasible fraction against $\rho/\rho^*$ on binding instances and $\rho/\rho_{\rm det}$ on tied and
+slack ones, reported separately; CVaR against mean training at equal circuit
 evaluations. Comparisons are paired across instances (Wilcoxon signed-rank test on log gap ratios, Holm
 correction across transforms and baselines), with bootstrap confidence intervals for scaling exponents; each
 baseline enters at its best setting (the penalty arm at its best $\rho$, CVaR at its best $\eta$). Hardware arms
@@ -614,8 +640,8 @@ already gives one, and a tuned penalty may win at small sizes).
 
 \textbf{Figures.} Gap against $s$ for one network and each transform; $\Delta_{\min}$ against $n$; SAMC
 estimate against the exact density of states; the gap-sensitivity trade-off across $\alpha$; the
-cost-against-penalty curve ($\Delta_{\min}$ and $P_{\rm opt}$ against $\rho/\rho^*$, with the XY arms as
-reference lines) and $\rho^*$, $\rho_{\rm det}$ and $\kappa(\rho^*)$ against size; surrogate fit;
+cost-against-penalty curve ($\Delta_{\min}$ and $P_{\rm opt}$ against $\rho/\rho^*$ on binding instances and
+$\rho/\rho_{\rm det}$ on the others, with the XY arms as reference lines) and $\rho^*$, $\rho_{\rm det}$ and $\kappa(\rho^*)$ against size; surrogate fit;
 $P_{\rm opt}$ against depth; training curves for SPSA and SGLD with COBYLA as reference; approximation ratio
 against size from MPS; hardware against noisy simulation, with and without post-selection; a table of the
 Lean statements and their status.
@@ -635,7 +661,7 @@ moves, checked against exact enumeration; the matrix-free $2^n$ simulator for th
 $\rho_{\rm det}$ for every instance with Gurobi, in the background. Qiskit and Aer installed. Lean project set
 up on the pinned Mathlib release; T2 and T6. \\
 Dec 6 & E1 on the experimental scale; E2 with exact and SAMC densities of states, the truncation
-experiment, and the penalty arm across $\rho/\rho^*$. Lean T1, T3, T7 and T8. Paper: introduction and
+experiment, and the penalty arm across its grid. Lean T1, T3, T7 and T8. Paper: introduction and
 methods, drafted from this proposal. \\
 Dec 7 & Surrogates (bin-weighted, pipe-sparse, Lasso); QAOA on SV with SPSA, SGLD and COBYLA, on the mean
 and on CVaR, with the penalty arm (E3); hardware circuits for all five arms built, transpiled for the target
