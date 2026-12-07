@@ -84,16 +84,28 @@ def threshold_oracle(E, rtol: float = TIE_RTOL) -> np.ndarray:
     return (E > E.min() + tol).astype(float)
 
 
-def log_cumulative_interpolator(levels, log_g, e_low: float, e_high: float) -> Callable[[np.ndarray], np.ndarray]:
+FILL_RULES = ("flat", "linear")
+
+
+def log_cumulative_interpolator(levels, log_g, e_low: float, e_high: float, below: str = "flat",
+                                slope_bins: int = 3) -> Callable[[np.ndarray], np.ndarray]:
     """log G(E) from a binned density of states, linear in E between bin edges.
 
     The bins are SAMC's subregions for increasing levels u_1 < ... < u_{m-1}: E_1 = {C <= u_1}, ...,
     E_m = {C > u_{m-1}}, with log_g[i] = log g_i (-inf for an empty bin). At each level, G(u_j) = sum_{i<=j} g_i
     is known exactly. The knots are (e_low, 0), the levels inside (e_low, e_high), and (e_high, log |F|), where
     e_low is the lowest cost seen, taken to be unique (G = 1), and e_high the highest. log G is interpolated
-    linearly between knots and held at 0 below e_low (the truncation rules of E2 replace this) and at log |F|
-    above e_high.
+    linearly between knots and held at log |F| above e_high.
+
+    Below e_low, where nothing was seen, one of the two fill rules of the truncation experiment (E2) applies:
+    ``flat`` holds log G at 0, so every unseen state ties with the lowest seen one (a threshold); ``linear``
+    continues log G with the secant slope from e_low to the top of the ``slope_bins``-th lowest visited bin, so
+    log G is affine in E there and goes negative.
     """
+    if below not in FILL_RULES:
+        raise ValueError(f"below must be one of {FILL_RULES}, got {below!r}")
+    if slope_bins < 1:
+        raise ValueError("slope_bins must be at least 1")
     levels = np.asarray(levels, dtype=float)
     g = np.exp(np.asarray(log_g, dtype=float) - np.max(log_g))
     if g.shape != (levels.size + 1,):
@@ -106,8 +118,16 @@ def log_cumulative_interpolator(levels, log_g, e_low: float, e_high: float) -> C
     knots_e = np.concatenate([[e_low], levels[inside], [e_high]])
     knots_l = np.concatenate([[0.0], log_cum[:-1][inside], [log_cum[-1]]])
     knots_l = np.maximum.accumulate(np.maximum(knots_l, 0.0))  # G >= 1 and nondecreasing
+    slope = 0.0
+    if below == "linear":
+        tops = np.concatenate([levels, [e_high]])  # upper edge of each subregion
+        visited_tops = np.sort(tops[np.isfinite(np.asarray(log_g, dtype=float)) & (tops > e_low)])
+        top = min(visited_tops[min(slope_bins, visited_tops.size) - 1], e_high) if visited_tops.size else e_high
+        slope = float(np.interp(top, knots_e, knots_l)) / (top - e_low)
 
     def log_G(E) -> np.ndarray:
-        return np.interp(np.asarray(E, dtype=float), knots_e, knots_l)
+        E = np.asarray(E, dtype=float)
+        out = np.interp(E, knots_e, knots_l)
+        return np.where(E < e_low, slope * (E - e_low), out) if slope else out
 
     return log_G

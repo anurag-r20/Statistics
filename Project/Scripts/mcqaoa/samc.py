@@ -17,14 +17,14 @@ so a step costs O(k + degree) with the incremental cost difference.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import comb, log
 
 import numba as nb
 import numpy as np
 from scipy.special import logsumexp
 
-from mcqaoa.instances import QKPInstance
+from mcqaoa.instances import QKPInstance, cost
 
 RECOMPUTE_EVERY = 100_000  # exact recomputation of C, so rounding in the running cost cannot drift
 
@@ -37,6 +37,7 @@ class SAMCResult:
     visited: np.ndarray         # whether each subregion was ever visited
     counts: np.ndarray          # visits per subregion after burn-in
     best_cost: float
+    worst_cost: float           # highest cost of any state visited
     best_state: np.ndarray      # occupied junctions of the lowest-cost state, sorted
     acceptance_rate: float
     n_iters: int
@@ -44,6 +45,9 @@ class SAMCResult:
     samples: np.ndarray         # stored states (occupied junctions), shape (n_stored, k)
     sample_costs: np.ndarray
     sample_regions: np.ndarray
+    census_states: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=np.int64))  # distinct states
+    census_costs: np.ndarray = field(default_factory=lambda: np.empty(0))  # at or below census_level, and costs
+    census_complete: bool = True  # False if the census buffer filled up, so some states may be missing
 
     @property
     def log_g(self) -> np.ndarray:
@@ -96,7 +100,7 @@ def _swap_delta(occ, i, j, linear, indptr, indices, wts):
 
 @nb.njit(cache=True)
 def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_iters, t0, eta, burn_in, thin, seed,
-                 recompute_every):
+                 recompute_every, e_floor, census_level, census_cap):
     np.random.seed(seed)
     n = occ0.shape[0]
     occ = occ0.copy()
@@ -123,6 +127,7 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
     J = np.searchsorted(levels, E, side="left")
     visited[J] = True
     best_E = E
+    worst_E = E
     best = inside.copy()
     n_store = max(0, (n_iters - burn_in) // thin) if thin > 0 else 0
     samples = np.empty((n_store, k), dtype=np.int64)
@@ -130,6 +135,19 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
     s_regions = np.empty(n_store, dtype=np.int64)
     stored = 0
     accepted = 0
+    # census: every state at or below census_level the chain enters (with repeats; deduplicated by the caller).
+    # Recording draws no random numbers, so it leaves the chain unchanged.
+    c_states = np.empty((census_cap, k), dtype=np.int64)
+    c_costs = np.empty(census_cap)
+    n_census = 0
+    overflow = False
+    if E <= census_level:
+        if n_census < census_cap:
+            c_states[n_census] = np.sort(inside)
+            c_costs[n_census] = E
+            n_census += 1
+        else:
+            overflow = True
     for t in range(1, n_iters + 1):
         if k > 0 and k < n:
             a = np.random.randint(0, k)
@@ -138,7 +156,8 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
             j = outside[b]
             E_new = E + _swap_delta(occ, i, j, linear, indptr, indices, wts)
             J_new = np.searchsorted(levels, E_new, side="left")
-            if np.random.random() < np.exp(min(0.0, theta[J] - theta[J_new])):
+            # a proposal below the floor is rejected before the random draw, so e_floor = -inf keeps the stream
+            if E_new >= e_floor and np.random.random() < np.exp(min(0.0, theta[J] - theta[J_new])):
                 occ[i] = False
                 occ[j] = True
                 inside[a] = j
@@ -149,6 +168,15 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
                 if E < best_E:
                     best_E = E
                     best = inside.copy()
+                if E > worst_E:
+                    worst_E = E
+                if E <= census_level:
+                    if n_census < census_cap:
+                        c_states[n_census] = np.sort(inside)
+                        c_costs[n_census] = E
+                        n_census += 1
+                    else:
+                        overflow = True
         if recompute_every > 0 and t % recompute_every == 0:
             E = _cost(occ, linear, indptr, indices, wts, constant)
             J = np.searchsorted(levels, E, side="left")
@@ -164,7 +192,8 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
                 s_costs[stored] = E
                 s_regions[stored] = J
                 stored += 1
-    return theta, visited, counts, best_E, np.sort(best), accepted, samples, s_costs, s_regions
+    return (theta, visited, counts, best_E, worst_E, np.sort(best), accepted, samples, s_costs, s_regions,
+            c_states[:n_census], c_costs[:n_census], overflow)
 
 
 def samc_feasible(
@@ -178,11 +207,19 @@ def samc_feasible(
     thin: int = 0,
     seed: int = 0,
     x0=None,
+    e_floor: float = -np.inf,
+    census_level: float = -np.inf,
+    census_cap: int = 1_000_000,
 ) -> SAMCResult:
     """Run SAMC with swap moves on F_k for the given cost levels.
 
     ``thin`` > 0 stores every thin-th state after burn-in (for the surrogate fit); ``x0`` is a list of k occupied
-    junctions (default: a uniformly random placement drawn with ``seed``).
+    junctions (default: a uniformly random placement drawn with ``seed``, redrawn until its cost is at least
+    ``e_floor``). With a finite ``e_floor`` every proposal below it is rejected, so the sampler never sees the
+    states there: the truncation experiment of E2. The normalization still uses binom(n, k).
+
+    With a finite ``census_level``, the distinct states the chain visits at cost <= census_level are returned with
+    their exact costs (up to ``census_cap`` visits); it draws no random numbers, so the chain is unchanged.
     """
     levels = np.asarray(levels, dtype=float)
     if levels.ndim != 1 or levels.size == 0 or np.any(np.diff(levels) <= 0):
@@ -191,6 +228,8 @@ def samc_feasible(
         raise ValueError("need n_iters >= 1, burn_in >= 0 and thin >= 0")
     if t0 <= 0 or not 0.5 < eta <= 1:
         raise ValueError("need t0 > 0 and 0.5 < eta <= 1")
+    if census_cap < 0:
+        raise ValueError("census_cap must be nonnegative")
     m = levels.size + 1
     pi = np.full(m, 1.0 / m) if desired is None else np.asarray(desired, dtype=float)
     if pi.shape != (m,) or np.any(pi <= 0):
@@ -198,6 +237,15 @@ def samc_feasible(
     pi = pi / pi.sum()
     rng = np.random.default_rng(seed)
     start = rng.choice(instance.n, size=instance.k, replace=False) if x0 is None else np.asarray(x0, dtype=np.int64)
+    if x0 is None and np.isfinite(e_floor):
+        for _ in range(10_000):
+            x = np.zeros(instance.n, dtype=np.int8)
+            x[start] = 1
+            if cost(instance, x) >= e_floor:
+                break
+            start = rng.choice(instance.n, size=instance.k, replace=False)
+        else:
+            raise ValueError("no random placement above e_floor in 10000 draws")
     if len(start) != instance.k or len(set(start.tolist())) != instance.k or start.min(initial=0) < 0 or \
             start.max(initial=-1) >= instance.n:
         raise ValueError(f"x0 must list {instance.k} distinct junctions in range({instance.n})")
@@ -205,12 +253,18 @@ def samc_feasible(
     occ0[start] = True
     indptr, indices, wts = instance.adjacency()
     out = _samc_kernel(instance.linear, indptr, indices, wts, instance.constant, occ0, levels, pi, int(n_iters),
-                       float(t0), float(eta), int(burn_in), int(thin), int(rng.integers(2**31 - 1)), RECOMPUTE_EVERY)
-    theta, visited, counts, best_E, best, accepted, samples, s_costs, s_regions = out
+                       float(t0), float(eta), int(burn_in), int(thin), int(rng.integers(2**31 - 1)), RECOMPUTE_EVERY,
+                       float(e_floor), float(census_level), int(census_cap) if np.isfinite(census_level) else 0)
+    theta, visited, counts, best_E, worst_E, best, accepted, samples, s_costs, s_regions, c_states, c_costs, \
+        overflow = out
+    if c_costs.size:
+        c_states, first = np.unique(c_states, axis=0, return_index=True)
+        c_costs = c_costs[first]
     return SAMCResult(levels=levels, theta=theta, desired=pi, visited=visited, counts=counts, best_cost=float(best_E),
-                      best_state=best, acceptance_rate=accepted / n_iters, n_iters=int(n_iters),
+                      worst_cost=float(worst_E), best_state=best, acceptance_rate=accepted / n_iters, n_iters=int(n_iters),
                       log_size=log(comb(instance.n, instance.k)), samples=samples, sample_costs=s_costs,
-                      sample_regions=s_regions)
+                      sample_regions=s_regions, census_states=c_states, census_costs=c_costs,
+                      census_complete=not overflow)
 
 
 def exact_log_g(costs, levels) -> np.ndarray:

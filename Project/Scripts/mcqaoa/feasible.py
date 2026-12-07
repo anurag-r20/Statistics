@@ -233,6 +233,8 @@ class XYMixer:
         np.cumsum(counts, out=indptr[1:])
         cols = np.empty(indptr[-1], dtype=np.int64)
         _xy_fill(s.combos, self.mptr, self.midx, s.binomials, indptr, cols)
+        if indptr[-1] < np.iinfo(np.int32).max:  # int32 indices halve the index memory and speed up the product
+            cols, indptr = cols.astype(np.int32), indptr.astype(np.int32)
         A = sp.csr_matrix((np.ones(len(cols)), cols, indptr), shape=(s.size, s.size))
         A.sort_indices()
         return A

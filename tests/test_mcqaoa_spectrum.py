@@ -5,7 +5,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import aslinearoperator
 
-from mcqaoa.spectrum import DENSE_MAX, gap_at, lowest_two, minimum_gap
+from mcqaoa.spectrum import DENSE_MAX, band_gap_at, gap_at, lowest_two, minimum_band_gap, minimum_gap
 
 # Two levels: H_M = -X (ground energy -1) and f = (0, 1) give H(s) = [[0, -(1-s)], [-(1-s), s]], whose gap is
 # sqrt(s^2 + 4 (1-s)^2). Its derivative 2s - 8(1-s) vanishes at s = 0.8, where the gap is sqrt(0.8).
@@ -82,3 +82,58 @@ def test__lowest_two__given_one_state__raises_value_error() -> None:
     # ACT / ASSERT
     with pytest.raises(ValueError, match="two states"):
         lowest_two(np.zeros((1, 1)))
+
+
+# ---------------------------------------------------------------- the band gap (flat fill rule)
+
+
+def test__band_gap_at__given_one_level__equals_the_ordinary_gap() -> None:
+    # ARRANGE
+    HM, f = random_symmetric(40, 3), np.random.default_rng(3).random(40)
+
+    # ACT / ASSERT
+    assert band_gap_at(HM, f, 0.6, 1) == pytest.approx(gap_at(HM, f, 0.6))
+
+
+@pytest.mark.parametrize("D", [2, 5])
+def test__band_gap_at__given_small_matrix__matches_dense_eigvalsh(D: int) -> None:
+    """Oracle: E_D - E_0 from numpy's dense eigvalsh of (1 - s) H_M + s diag(f)."""
+    # ARRANGE
+    HM, f, s = random_symmetric(30, 4), np.random.default_rng(4).random(30), 0.45
+    ev = np.linalg.eigvalsh((1 - s) * HM + s * np.diag(f))
+
+    # ACT
+    g = band_gap_at(HM, f, s, D)
+
+    # ASSERT
+    assert g == pytest.approx(ev[D] - ev[0])
+
+
+def test__band_gap_at__given_large_sparse_matrix__matches_dense_eigvalsh() -> None:
+    # ARRANGE
+    N = DENSE_MAX + 50
+    HM, f, s = random_symmetric(N, 5), np.random.default_rng(5).random(N), 0.3
+    ev = np.linalg.eigvalsh((1 - s) * HM + s * np.diag(f))
+
+    # ACT
+    g = band_gap_at(sp.csr_matrix(HM), f, s, 4)
+
+    # ASSERT
+    assert g == pytest.approx(ev[4] - ev[0], abs=1e-8)
+
+
+def test__minimum_band_gap__given_degenerate_bottom__stays_open_where_the_ordinary_gap_closes() -> None:
+    """A diagonal f with three states tied at 0: the ordinary gap closes as s -> 1, but the gap above the band of
+    three stays near f_(4) - f_(1) = 0.5 at the end."""
+    # ARRANGE
+    HM = -np.ones((6, 6)) / 5 + np.eye(6) / 5  # complete graph, ground energy -1
+    f = np.array([0.0, 0.0, 0.0, 0.5, 0.8, 1.0])
+
+    # ACT
+    ordinary = minimum_gap(HM, f)
+    band = minimum_band_gap(HM, f, 3)
+
+    # ASSERT
+    assert ordinary.gap < 0.05
+    assert band.final_gap == pytest.approx(0.5)
+    assert band.gap > 0.2

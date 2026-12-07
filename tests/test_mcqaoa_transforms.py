@@ -205,3 +205,57 @@ def test__log_cumulative_interpolator__given_wrong_bin_count__raises_value_error
     # ACT / ASSERT
     with pytest.raises(ValueError, match="per subregion"):
         log_cumulative_interpolator([1.0, 2.0], [0.0, 0.0], 0.0, 3.0)
+
+
+HAND_LEVELS = np.array([1.0, 2.0, 3.0])
+HAND_LOG_G = np.log([1.0, 3.0, 4.0, 2.0])  # G = 1, 4, 8, 10 at the tops of the four subregions
+
+
+def test__log_cumulative_interpolator__given_flat_rule__holds_log_G_at_zero_below_the_lowest_cost_seen() -> None:
+    # ACT
+    log_G = log_cumulative_interpolator(HAND_LEVELS, HAND_LOG_G, 0.5, 4.0, below="flat")
+
+    # ASSERT
+    assert log_G(np.array([-3.0, 0.0, 0.5])) == pytest.approx([0.0, 0.0, 0.0])
+
+
+def test__log_cumulative_interpolator__given_linear_rule__continues_with_the_secant_over_three_visited_bins() -> None:
+    """Known oracle: the lowest three visited bins top out at 1, 2 and 3, where G = 1, 4 and 8. The secant from
+    (0.5, log 1) to (3, log 8) has slope log 8 / 2.5, so log G(0) = -0.5 log 8 / 2.5 = -log 8 / 5."""
+    # ACT
+    log_G = log_cumulative_interpolator(HAND_LEVELS, HAND_LOG_G, 0.5, 4.0, below="linear")
+
+    # ASSERT
+    assert log_G(0.0) == pytest.approx(-np.log(8.0) / 5)
+    assert log_G(-2.0) == pytest.approx(-2.5 * np.log(8.0) / 2.5)
+
+
+def test__log_cumulative_interpolator__given_either_rule__agrees_at_and_above_the_lowest_cost_seen() -> None:
+    # ARRANGE
+    E = np.linspace(0.5, 5.0, 46)
+
+    # ACT
+    flat = log_cumulative_interpolator(HAND_LEVELS, HAND_LOG_G, 0.5, 4.0, below="flat")(E)
+    linear = log_cumulative_interpolator(HAND_LEVELS, HAND_LOG_G, 0.5, 4.0, below="linear")(E)
+
+    # ASSERT
+    assert linear == pytest.approx(flat)
+
+
+def test__log_cumulative_interpolator__given_linear_rule_and_empty_bins__skips_them_in_the_slope() -> None:
+    """Known oracle: with the second bin empty, the visited tops are 1, 3 and 4 (e_high), where G = 1, 5 and 7, so
+    the secant over three visited bins runs from (0.5, 0) to (4, log 7)."""
+    # ARRANGE
+    log_g = np.array([0.0, -np.inf, np.log(4.0), np.log(2.0)])
+
+    # ACT
+    log_G = log_cumulative_interpolator(HAND_LEVELS, log_g, 0.5, 4.0, below="linear")
+
+    # ASSERT
+    assert log_G(-0.5) == pytest.approx(-1.0 * np.log(7.0) / 3.5)
+
+
+def test__log_cumulative_interpolator__given_unknown_rule__raises_value_error() -> None:
+    # ACT / ASSERT
+    with pytest.raises(ValueError, match="below must be one of"):
+        log_cumulative_interpolator(HAND_LEVELS, HAND_LOG_G, 0.5, 4.0, below="quadratic")

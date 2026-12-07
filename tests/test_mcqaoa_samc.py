@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import combinations
 from math import comb, log
 
 import numpy as np
@@ -149,6 +150,120 @@ def test__samc_feasible__given_same_seed__is_reproducible() -> None:
     assert np.array_equal(a.theta, b.theta) and a.best_cost == b.best_cost
 
 
+def test__samc_feasible__given_any_run__records_the_highest_cost_visited() -> None:
+    """Differential oracle: every stored sample is a visited state, so none can cost more than worst_cost, and the
+    worst cost is a feasible cost."""
+    # ARRANGE
+    inst, E, levels = small_problem(3)
+
+    # ACT
+    r = samc_feasible(inst, levels, 30_000, thin=10, seed=3)
+
+    # ASSERT
+    assert r.sample_costs.max() <= r.worst_cost + 1e-12
+    assert np.min(np.abs(E - r.worst_cost)) < 1e-9
+
+
+def test__samc_feasible__given_energy_floor__never_visits_a_state_below_it() -> None:
+    """The truncation experiment: with the floor at the 11th lowest cost, the 10 best placements are hidden."""
+    # ARRANGE
+    inst, E, levels = small_problem(1)
+    floor = np.sort(E)[10]
+
+    # ACT
+    r = samc_feasible(inst, levels, N_ITERS, thin=7, seed=1, e_floor=floor)
+
+    # ASSERT
+    assert r.best_cost == pytest.approx(floor)
+    assert r.sample_costs.min() >= floor - 1e-12
+
+
+def test__samc_feasible__given_energy_floor__estimates_the_density_of_the_visible_states() -> None:
+    """Pseudo-oracle: binned counts of the enumerated placements at or above the floor, up to the normalization,
+    which still uses binom(n, k): log g is compared after removing the mean offset."""
+    # ARRANGE
+    inst, E, levels = small_problem(0)
+    floor = np.sort(E)[10]
+    expected = exact_log_g(E[E >= floor], levels)
+    nonempty = np.isfinite(expected)
+
+    # ACT
+    r = samc_feasible(inst, levels, 2_000_000, seed=0, e_floor=floor)
+
+    # ASSERT
+    assert np.array_equal(r.visited, nonempty)
+    diff = r.log_g[nonempty] - expected[nonempty]
+    assert np.max(np.abs(diff - diff.mean())) < 0.25
+
+
+def test__samc_feasible__given_infinite_floor__reproduces_the_run_without_a_floor() -> None:
+    # ARRANGE
+    inst, _, levels = small_problem(4)
+
+    # ACT
+    a = samc_feasible(inst, levels, 20_000, seed=9)
+    b = samc_feasible(inst, levels, 20_000, seed=9, e_floor=-np.inf)
+
+    # ASSERT
+    assert np.array_equal(a.theta, b.theta)
+
+
+def placements_at_or_below(inst, level: float) -> set[tuple[int, ...]]:
+    """Pseudo-oracle: every placement of k sensors with cost <= level, by brute force over combinations."""
+    out = set()
+    for occupied in combinations(range(inst.n), inst.k):
+        x = np.zeros(inst.n, dtype=np.int8)
+        x[list(occupied)] = 1
+        if cost(inst, x) <= level:
+            out.add(occupied)
+    return out
+
+
+def test__samc_feasible__given_census_level__records_every_placement_at_or_below_it() -> None:
+    """The census of E2's exact tail: the six cheapest placements, found by the chain with their exact costs."""
+    # ARRANGE
+    inst, E, levels = small_problem(2)
+    level = float(np.sort(E)[5])
+    expected = placements_at_or_below(inst, level)
+
+    # ACT
+    r = samc_feasible(inst, levels, N_ITERS, seed=2, census_level=level)
+
+    # ASSERT
+    assert {tuple(int(i) for i in s) for s in r.census_states} == expected
+    for s, c in zip(r.census_states, r.census_costs):
+        x = np.zeros(inst.n, dtype=np.int8)
+        x[s] = 1
+        assert c == pytest.approx(cost(inst, x))
+    assert r.census_complete
+
+
+def test__samc_feasible__given_census__leaves_the_chain_unchanged() -> None:
+    """Recording draws no random numbers, so the weights match the run without a census exactly."""
+    # ARRANGE
+    inst, E, levels = small_problem(4)
+
+    # ACT
+    a = samc_feasible(inst, levels, 50_000, seed=3)
+    b = samc_feasible(inst, levels, 50_000, seed=3, census_level=float(np.median(E)))
+
+    # ASSERT
+    assert np.array_equal(a.theta, b.theta)
+    assert len(b.census_states) > 0
+
+
+def test__samc_feasible__given_full_census_buffer__reports_an_incomplete_census() -> None:
+    # ARRANGE
+    inst, E, levels = small_problem(4)
+
+    # ACT
+    r = samc_feasible(inst, levels, 50_000, seed=3, census_level=float(E.max()), census_cap=3)
+
+    # ASSERT
+    assert not r.census_complete
+    assert len(r.census_states) <= 3
+
+
 def test__flatness__given_converged_run__is_close_to_one() -> None:
     # ARRANGE
     inst, _, levels = small_problem(0)
@@ -166,7 +281,9 @@ def test__flatness__given_converged_run__is_close_to_one() -> None:
     ({"x0": [0, 1]}, "distinct"),
     ({"x0": [0, 0, 1, 2]}, "distinct"),
     ({"desired": [1.0, 2.0]}, "desired"),
-], ids=["decreasing-levels", "eta-too-small", "x0-wrong-size", "x0-repeated", "desired-wrong-size"])
+    ({"census_cap": -1}, "census_cap"),
+], ids=["decreasing-levels", "eta-too-small", "x0-wrong-size", "x0-repeated", "desired-wrong-size",
+        "negative-census-cap"])
 def test__samc_feasible__given_invalid_arguments__raises_value_error(kwargs: dict, match: str) -> None:
     # ARRANGE
     inst, _, levels = small_problem(0)
