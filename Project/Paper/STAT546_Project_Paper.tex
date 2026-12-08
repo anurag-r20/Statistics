@@ -61,7 +61,9 @@ solution. An archive of the lowest states the chain visits, which leaves the cha
 exact gap on every instance, including held-out instances of 593{,}775 states. A quadratic fitted to the
 transform on the pipe edges costs the same gates as standard QAOA, and at depth 8 with angles trained by
 simultaneous perturbation stochastic approximation (SPSA) its median probability of the optimum is 0.55, against
-0.07 for the standard cost (14 of 14 instances). \pending{penalty baseline, hardware block 1}
+0.07 for the standard cost (14 of 14 instances). On IBM Fez at depths 1 and 2 only a fifth to a third of the
+shots of these circuits stay feasible, the advantage falls within shot noise, and a post-selected penalty
+circuit with fewer gates does as well or better. \pending{trained penalty baseline}
 \end{abstract}
 
 \section{Introduction}
@@ -116,7 +118,10 @@ into the training loss rather than the Hamiltonian, and helps the standard and l
 1.2 to 1.7. A penalty formulation needs a penalty above an exact threshold $\rho^*$, which I compute for all 194
 instances from Gurobi optima at a few cardinalities. At $\rho^*$ the feasible solutions keep a median of only
 0.7\% (real networks) and 2.4\% (synthetic) of the scaled energy range. \pending{trained penalty QAOA}
-\item \emph{Hardware.} \pending{IBM block 1, with 100 circuits over five arms, two depths and ten instances}
+\item \emph{Hardware.} On IBM Fez, 100 circuits of 4000 shots kept only 20 to 30\% of the shots of the XY
+circuits in $\F$, against 33 to 51\% in a noisy simulation of the same device. At depths 1 and 2 the surrogate's
+advantage over the standard cost is within shot noise, and a penalty circuit, much smaller where the constraint
+is slack, gives the best post-selected samples.
 \end{enumerate}
 
 The statistical tools are those of the course. SAMC estimates the density of states, the Robbins--Monro
@@ -339,7 +344,7 @@ standard circuit trained on $\mathrm{CVaR}_{0.1}$, and the penalty arm at its be
 which gives 100 circuits of 4000 shots. All arms of an instance run in one job in random order. The measures are
 the probability of the optimum $P_{\rm opt}$, the approximation ratio and the feasible fraction, over all shots
 and after keeping only shots with $|x|=k$, which for the XY arms is symmetry verification \cite{bonet}.
-Readout errors are mitigated with M3 \cite{nation}. \pending{device, date, calibration}
+Readout errors are mitigated with M3 \cite{nation}. Block 1 ran on \texttt{ibm\_fez} on December 8, 2026.
 
 \subsection{Statistics}
 
@@ -437,59 +442,256 @@ T9 & If every $w_{ij}\ge0$, then $\rho^*\le\rho_{\rm det}$ & \pending{Lean} \\
 
 \section{Results}\label{sec:results}
 
-% Every number below the TODO lines comes from Project/Results/*/summary.md; keep the prose sparse where a table
-% shows the values.
+All comparisons are paired over instances. Tables give the geometric mean of a ratio between two arms and, in
+parentheses, the number of instances where it exceeds one. Tests are Wilcoxon signed-rank tests on the log
+ratios.
 
 \subsection{E1. The mechanism on mean-field models}
-% Results/e1/summary.md. Exact reductions to N+1 or k+1 dimensions, N up to 4096, w = 1.
-% p-spin: std gap 4.2e-3 (N=32) -> 7.5e-7 (128) -> <=1e-7 from 256. a=1 power law N^-1.25 (4.6e-5 at 4096);
-%   a=0.5 and 0.3 close as N^-1.0 (3.0e-4 and 2.7e-4 at 4096). s_min for a=1 -> s* = 0.4094 (0.4166 at 32,
-%   0.4099 at 4096).
-% planted n/4: every transform exponential; a=1 rate 0.118/qubit (worse than std 0.093), a=0.5 0.027, a=0.3 0.019.
-%   Barriers 5.6e-2 (a=1), 9.6e-3 (a=0.5), 4.7e-3 (a=0.3).
-% planted n/2: std is already polynomial (N^-1.5); every transform is worse (a=1 below 1e-7 from N=128).
-% Global criterion right on 12/12; the local rule (instability before the endpoint crossing) 7/12. Its misses are
-%   the four planted a<1 rows (secondary barrier) and planted n/2 std (cost not flat at the typical point).
-\pending{E1 prose and a figure of the gap against $N$ for the three models}
 
-\subsection{E2. Gaps on water networks and the SAMC estimate}
-% Results/e2/summary.md. 18 gate instances (500 to 5e5 states; 12 binding, 6 slack or tied), complete mixer.
-% SAMC found the optimum in 100% of 855 runs. Error in v: median MC 0.0031 at B=1e7, total 0.044 (binning).
-% exact a=1 / std 6.05 (18/18); / best control 1.37 (1.10 to 1.72, 18/18).
-% samc7 a=1 / exact 0.66 (3/18 above 1); / std 3.99 (17/18); / best control 0.90 (11/18, p = 0.7).
-% Final gap samc7/exact 0.45 (0/18 above 1): the lowest bin removes the G = 1 -> 2 step.
-% tail archive K=100/200: 1.00 on 18/18; equals the exact K lowest states in 190/190 runs; min entries per state
-%   264; Good-Turing unseen mass 0. Within 2% of exact in all 350 searches.
-% held-out n=30 k=6 (593,775 states): within 0.7% in all 40 searches; plain samc7 min gap 0.63 to 1.05 of exact,
-%   final gap 0.27 to 0.56; exact/tail beats std 1.5 to 5.9x and the best control 1.18 to 1.75x on all 4
-%   (instance, mixer) pairs.
-% Truncation (linear rule): 0.60 / 0.58 / 0.48 of exact for 10 / 100 / 1000 hidden; still 3.2 to 3.7x std.
-% Pipe mixer (17 instances, test_18nodes excluded, disconnected pipe graph): exact / std 5.17 (16/17) but exact /
-%   best control 0.77 (6/17): with the pipe mixer the concave controls win. Report this plainly.
-% Regimes: binding samc7/std 4.43, slack 3.22; tail/std 6.19 and 5.79.
-% Penalty thresholds (Results/thresholds): rho_det/rho* median 16.6 real, 7.4 synthetic; m* = k+1 always;
-%   kappa(rho*) median 0.007 real, 0.024 synthetic; 0.036 to 0.18 on the 17 binding instances with n <= 24.
-\pending{E2 prose, gap table, SAMC-against-exact figure}
+Both mean-field models reduce exactly to $N+1$ or $k+1$ dimensions, so the size is not limited, and
+Table~\ref{tab:e1} gives the minimum gap at three sizes with the normalization of the experiments ($w=1$). On
+the $p$-spin model the standard cost has the textbook first-order transition. Its gap falls from
+$4.2\times10^{-3}$ at $N=32$ to below the search's resolution of $10^{-7}$ from $N=256$ on. With $\alpha=1$
+the gap closes as $N^{-1.25}$, and the position of the minimum approaches the predicted $s^*=0.4094$ from above,
+from 0.4166 at $N=32$ to 0.4099 at $N=4096$. With $\alpha<1$ the cusp moves the state at once and the gap closes
+as $N^{-1}$.
+
+The constrained planted model is a negative result. At $k=n/4$ every cost closes exponentially. The log-rank
+transform is worse than the standard cost (0.118 per qubit in the exponent against 0.093), and $\alpha=0.5$ and
+0.3 cut the rate to 0.027 and 0.019 without removing the barrier, because the bulk minimum stops short of the
+planted state. At $k=n/2$ the standard cost already has a polynomial gap and every transform makes it worse.
+The global criterion of Section~\ref{sec:theory} classifies all twelve rows correctly. The gap follows a power
+law exactly where the classical minimizer moves without a jump, and closes exponentially, or falls below the
+resolution, wherever it jumps. The local rule that the instability at the typical point should come before
+the endpoint energies cross gets seven of the twelve. It misses the four planted rows with $\alpha<1$, where the
+barrier comes after the start, and the standard cost at $k=n/2$, which is not flat at the typical point.
+
+\begin{table}[!htbp]
+\small
+\centering
+\begin{tabular}{@{}llrrrll@{}}
+\toprule
+Model & Cost & $N=64$ & $N=512$ & $N=4096$ & Gap scaling & Classical path \\
+\midrule
+$p$-spin ($p=3$) & standard & $2.5\times10^{-4}$ & ${\le}10^{-7}$ & ${\le}10^{-7}$ & exponential & jump at $s=0.61$ \\
+ & $\alpha=1$ & $8.6\times10^{-3}$ & $6.2\times10^{-4}$ & $4.6\times10^{-5}$ & $N^{-1.25}$ & continuous \\
+ & $\alpha=0.5$ & $1.9\times10^{-2}$ & $2.4\times10^{-3}$ & $3.0\times10^{-4}$ & $N^{-1.0}$ & continuous \\
+ & $\alpha=0.3$ & $1.7\times10^{-2}$ & $2.1\times10^{-3}$ & $2.7\times10^{-4}$ & $N^{-1.0}$ & continuous \\
+\addlinespace
+Planted, $k=n/4$ & standard & $5.4\times10^{-4}$ & ${\le}10^{-7}$ & ${\le}10^{-7}$ & $e^{-0.093n}$ & jump at $s=0.51$ \\
+ & $\alpha=1$ & $4.0\times10^{-4}$ & ${\le}10^{-7}$ & ${\le}10^{-7}$ & $e^{-0.118n}$ & jump at $s=0.50$ \\
+ & $\alpha=0.5$ & $9.0\times10^{-3}$ & ${\le}10^{-7}$ & ${\le}10^{-7}$ & $e^{-0.027n}$ & jump at $s=0.57$ \\
+ & $\alpha=0.3$ & $9.0\times10^{-3}$ & $1.9\times10^{-6}$ & ${\le}10^{-7}$ & $e^{-0.019n}$ & jump at $s=0.67$ \\
+\addlinespace
+Planted, $k=n/2$ & standard & $6.7\times10^{-3}$ & $3.0\times10^{-4}$ & $1.4\times10^{-5}$ & $n^{-1.5}$ & continuous \\
+ & $\alpha=1$ & $9.5\times10^{-5}$ & ${\le}10^{-7}$ & ${\le}10^{-7}$ & below resolution & jump at $s=0.50$ \\
+ & $\alpha=0.5$ & $6.2\times10^{-3}$ & ${\le}10^{-7}$ & ${\le}10^{-7}$ & $e^{-0.034n}$ & jump at $s=0.58$ \\
+ & $\alpha=0.3$ & $6.5\times10^{-3}$ & $1.6\times10^{-7}$ & ${\le}10^{-7}$ & $e^{-0.024n}$ & jump at $s=0.68$ \\
+\bottomrule
+\end{tabular}
+\caption{E1. Minimum gap on the mean-field models ($N$ is the number of spins or qubits), the scaling fitted at
+the largest sizes, and the global minimizer of the semiclassical energy. Entries ${\le}10^{-7}$ are at the
+resolution of the gap search.}
+\label{tab:e1}
+\end{table}
+
+\subsection{E2. Minimum gaps on water networks and the SAMC estimate}
+
+The gate set has the 18 instances with $5\times10^2$ to $5\times10^5$ feasible states (14 to 32 junctions, 3 to 7
+sensors; 12 binding, 6 slack or tied). For each I computed the minimum gap of the anneal for the standard cost,
+the concave controls and the log-rank transform, with the exact density of states and with SAMC estimates of
+$10^7$ steps (five seeds each). Table~\ref{tab:e2} summarizes it.
+
+With the complete mixer and the exact density of states, the log-rank transform has a larger gap than the
+standard cost on all 18 instances (by 1.6 to 40 times) and a larger gap than the best concave control on all 18
+(by 1.10 to 1.72 times), although the controls are given the optimum. The counts carry information that
+stretching the low end of the spectrum does not. With the pipe mixer the transform still beats the standard
+cost on 16 of 17 instances, but it loses to the best control (0.77, better on 6 of 17), so the advantage over the
+controls is specific to the complete mixer. (The Test network is left out of the pipe-mixer results because its
+pipe graph is disconnected, and every cost then gives a gap at the search's resolution.)
+
+\begin{table}[!htbp]
+\small
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Minimum gap ratio & Complete mixer (18) & Pipe mixer (17) \\
+\midrule
+Exact log-rank / standard & 6.05 (18) & 5.17 (16) \\
+Exact log-rank / best concave control & 1.37 (18) & 0.77 (6) \\
+\addlinespace
+Plain SAMC / exact & 0.66 (3) & 0.80 (6) \\
+Plain SAMC / best concave control & 0.90 (11) & 0.62 (6) \\
+Plain SAMC / exact, final gap & 0.45 (0) & 0.46 (0) \\
+\addlinespace
+SAMC with tail archive ($K=100$) / exact & 1.00 & 1.00 \\
+SAMC with tail archive / best concave control & 1.37 (18) & 0.77 (6) \\
+\addlinespace
+Truncated, best 10 hidden, linear rule / exact & 0.60 (2) & 0.77 (7) \\
+Truncated, best 100 hidden / exact & 0.58 (1 of 17) & 0.59 (6) \\
+Truncated, best 1000 hidden / exact & 0.48 (1 of 9) & 0.61 (1 of 9) \\
+Truncated, best 1000 hidden / standard & 3.18 (9 of 9) & 2.35 (8 of 9) \\
+\bottomrule
+\end{tabular}
+\caption{E2. Geometric means of gap ratios over instances, with the number above one in parentheses. SAMC runs
+have $10^7$ steps; the ratio for a SAMC variant is the median over five seeds. Truncation needs enough states
+below the cutoff, so fewer instances enter its larger cutoffs.}
+\label{tab:e2}
+\end{table}
+
+\emph{Where the estimate loses the gain.} SAMC found the optimum in every one of its 855 runs, and its Monte
+Carlo error is small, a median of 0.003 in $v$ at $10^7$ steps. Almost all of the error is binning bias. The
+total error in $v$ stays near 0.045 whether SAMC runs $10^6$, $10^7$ or $10^8$ steps, so more steps do not help.
+Plain binned SAMC keeps 0.66 of the exact minimum gap and 0.45 of the final gap, and with it the transform only
+ties the best control (0.90, $p=0.7$). The loss sits in the lowest bin, where the interpolation removes the
+step from $G=1$ to $G=2$ that sets the final gap. The Weyl bound \eqref{eq:weyl} held in all 814 searches but is
+loose, since the gap moved by a median of 0.2\% of it.
+
+\emph{The tail archive.} With an archive of $K=100$ or 200 states the estimated transform has the exact
+transform's minimum gap to within 2\% in all 350 searches, and the same final gap. In all 190 runs the archive
+held exactly the $K$ lowest states, every archived state was entered at least 264 times, and none was entered only
+once, so the Good--Turing estimate of unvisited mass below the cutoff is zero. On two held-out instances with
+$n=30$, $k=6$ and 593{,}775 feasible states, which played no part in choosing $K$, the gap is within 0.7\% of
+exact in all 40 searches, while plain SAMC keeps 0.63 to 1.05 of the minimum gap and 0.27 to 0.56 of the final
+gap. On these instances the transform beats the standard cost by 1.5 to 5.9 times and the best control by 1.18 to
+1.75 times, for both mixers.
+
+\emph{Truncation.} Hiding the best 10, 100 or 1000 solutions and continuing $\log\hat G$ linearly keeps about
+half of the gap, 0.60, 0.58 and 0.48 of exact with the complete mixer, and still 3.2 to 3.7 times the standard
+cost's. About half of the gain comes from the bulk of the density of states and does not need SAMC to have found
+the best solutions. The other half needs the lowest levels, which the archive supplies.
+
+\emph{Penalty thresholds.} On all 190 original instances every Gurobi solve was proved optimal, and $\rho^*$
+agrees with enumeration to $1.2\times10^{-11}$ on the 32 instances with $n\le22$. The regime follows the budget.
+The smaller budget of every network binds (95 instances) and the larger never does (28 tied, 67 slack). On
+binding instances the cheapest violation is always one sensor too many, $\rho_{\rm det}/\rho^*$ has median 16.6
+on real networks and 7.4 on synthetic ones, and $\kappa(\rho^*)$ has median 0.007 and 0.024. Even at the oracle
+threshold, then, the feasible solutions get under 2.5\% of the penalty arm's energy range in the median, and its
+final gap is at most that fraction of the standard XY arm's.
 
 \subsection{E3. Trained QAOA, the surrogate and the baselines}
-% Results/e3/summary.md, angle_check.md. 14 instances (500 to 5e4 states; 9 binding, 5 slack), complete mixer.
-% Surrogates (5 SAMC seeds): gap / exact: pipe 0.68 plain -> 0.80 tail; lasso 0.71 -> 0.95; all 0.82 -> 1.05.
-%   Tail / plain 1.19 to 1.33 with the same R^2 (0.93 pipe, 0.98 lasso, 0.99 all).
-%   q-pipe ranks the optimum second on Jilin (argmin q optimal on 93%); the Lasso fixes it.
-% Anneal P_opt at T=100 / std: logrank 3.6x (14/14), q-pipe 6.1x (14/14), sqrt 2.4x. Exact DOS = SAMC tail.
-% Trained (SPSA, p=8 medians): q-pipe 0.55, q-all 0.57, logrank 0.32, sqrt 0.17, std 0.07.
-%   q-pipe / std 6.2x at p=8 (14/14); 7.4x at p=1.
-% Angle check: same loss f_1 for logrank and q; exact-loss L-BFGS-B ceiling keeps q-pipe above logrank at p=8
-%   (0.74 vs 0.60 to 0.63 on the instances checked). Trained dt never at the grid top for logrank.
-% Trainers: SGLD/SPSA 0.95 to 1.06 at every p; effective temperature 0.0016 -> 0.0009 vs T_t 0.00076 -> 0.00017.
-%   COBYLA/SPSA 1.14 at p=1, 0.44 at p=8 (0/70 above 1).
-% CVaR/mean (SPSA): std 1.17 (eta 0.1), 1.37 (0.25); logrank 1.40, 1.70; q-pipe 0.65, 0.96.
-%   Re-run summarize_e3.py first: the table above predates the last 45 minutes of the CVaR runs.
-\pending{trained penalty arm across its grid (Results/e3/penalty.jsonl)}
+
+E3 uses the 14 instances with $5\times10^2$ to $5\times10^4$ feasible states (9 binding, 5 slack) and the
+complete mixer. The log-rank arm uses SAMC with the tail archive, and the surrogates are fitted to SAMC samples
+from five seeds.
+
+\emph{The surrogate.} Fitted to SAMC with the tail archive, the all-pairs quadratic ($R^2=0.99$) keeps the
+transform's annealing gap (1.05 times it), the Lasso pattern (about 48 pairs, $R^2=0.98$) keeps 0.95 of it, and the
+pipe pattern (25 pairs in the median, $R^2=0.93$) keeps 0.80. The same fits to plain SAMC have the same $R^2$ but
+gaps lower by a factor of 1.19 to 1.33, on 13 or 14 of the 14 instances. $R^2$ does not see the part of the fit that
+matters, the lowest levels. The pipe fit ranks the optimum second on one instance (Jilin), and the Lasso fit
+ranks it first on all 14.
+
+\emph{Annealing.} In Trotterized annealing every transformed arm reaches the optimum faster than the standard
+cost. At total time $T=100$ the probability of the optimum is 3.6 times the standard cost's for the log-rank
+transform and 6.1 times for the pipe surrogate, on 14 of 14 instances, and the SAMC-estimated transform matches the
+exact one to three digits.
+
+\begin{table}[!htbp]
+\small
+\centering
+\begin{tabular}{@{}lrrrrll@{}}
+\toprule
+& \multicolumn{4}{c}{Median $P_{\rm opt}$, trained QAOA} & Ratio to standard & Ratio to standard \\
+\cmidrule(lr){2-5}
+Arm & $p=1$ & $p=2$ & $p=4$ & $p=8$ & trained, $p=8$ & anneal, $T=100$ \\
+\midrule
+Standard & 0.003 & 0.018 & 0.037 & 0.070 & & \\
+Square-root control & 0.007 & 0.022 & 0.038 & 0.166 & 1.46 (11) & 2.44 (13) \\
+Log-rank, $\hat f_1$ & 0.004 & 0.012 & 0.066 & 0.320 & 2.73 (12) & 3.62 (14) \\
+Surrogate, all pairs & 0.012 & 0.067 & 0.155 & 0.565 & 5.11 (13) & 5.00 (14) \\
+Surrogate, pipe edges & 0.027 & 0.093 & 0.270 & 0.546 & 6.19 (14) & 6.06 (14) \\
+\bottomrule
+\end{tabular}
+\caption{E3. Probability of the optimum with the complete mixer, 14 instances. Trained columns use SPSA on the
+mean loss, medians over instances and five seeds. The trained ratio pools the three trainers. The surrogates are
+fitted to SAMC with the tail archive.}
+\label{tab:e3}
+\end{table}
+
+\emph{Trained QAOA.} With trained angles the arms keep the same order, and the spread grows with depth
+(Table~\ref{tab:e3}). At $p=8$ the pipe surrogate has median $P_{\rm opt}$ 0.55 against 0.07 for the standard
+cost, a paired ratio of 6.2 on 14 of 14 instances. It also beats the log-rank phase it was fitted to, at every
+depth. Both arms train on the same loss, the mean of $\hat f_1$, so they differ only in the phase layer, and
+two checks rule out the training as the cause. The step $\delta t$ the TQA scan chose for the log-rank arm was
+never at the top of its grid, so the angles were not held back by the grid. And L-BFGS-B on the exact loss, with
+no shot noise and no budget, started from the best trained angles of both arms, keeps the surrogate ahead at
+$p=8$ on the three smallest instances ($P_{\rm opt}$ 0.74 to 0.89 against 0.60 to 0.77). At that ceiling the
+surrogate even reaches a lower value of the log-rank loss than the circuit whose phase layer is the log-rank
+transform.
+
+\emph{Trainers.} SGLD and SPSA are indistinguishable, with paired ratios of 0.95 to 1.06 at every depth. The
+temperature bookkeeping of Section~\ref{sec:methods} predicts this. The effective temperature of the SPSA iterates
+from shot noise alone, about $1.6\times10^{-3}$ at the start and $9\times10^{-4}$ at the end (medians), is above
+the injected $T_t$, which falls from $7.6\times10^{-4}$ to $1.7\times10^{-4}$, so the Langevin term adds little that
+the gradient noise was not already doing. COBYLA matches SPSA at $p=1$ (1.14) and falls behind as the number of
+angles grows, to 0.44 at $p=8$, where it is below SPSA on all 70 instance and arm pairs.
+
+\emph{CVaR training.} Training on $\mathrm{CVaR}_{0.25}$ instead of the mean raises $P_{\rm opt}$ of the standard
+circuit by 1.37 ($p=1.2\times10^{-6}$) and of the log-rank circuit by 1.70 ($p=1.2\times10^{-5}$), pooled over
+depths. For the pipe surrogate it does nothing at $\eta=0.25$ (0.96) and hurts at $\eta=0.1$ (0.65). The rank in
+the loss and the rank in the Hamiltonian do not add up. Once the phase layer favours the best solutions, CVaR
+has little left to do, and discarding most of the samples only makes the loss noisier.
+
+\emph{The penalty arm.} \pending{trained penalty QAOA across its grid, Results/e3/penalty.jsonl}
 
 \subsection{E4. Noise and hardware}
-% Results/e4: noisy_sim.jsonl on fake_fez; block 1 on ibm_marrakesh (chosen Dec 8: 0 queued vs 284 on Fez).
-\pending{noisy simulation against hardware, with and without post-selection; leakage out of $\F$}
+
+The hardware circuits have 177 to 366 two-qubit gates at $p=1$ (median 272) and 297 to 520 at $p=2$ after
+transpilation for IBM Fez, most of them in the Dicke-state preparation. The penalty circuits have 33 to 279 and
+69 to 535, fewest when the best $\rho$ is 0 and the phase layer needs only the pipe terms. Noiseless Aer
+simulation of the transpiled circuits agrees with the statevector model ($|z|\le2.3$ for $P_{\rm opt}$ over all
+100 circuits) and loses no probability out of $\F$.
+
+\begin{table}[!htbp]
+\small
+\centering
+\begin{tabular}{@{}llllll@{}}
+\toprule
+& & \multicolumn{2}{c}{Binding (6 instances)} & \multicolumn{2}{c}{Slack (4 instances)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Arm & $p$ & Noisy sim. & Device [95\% interval] & Noisy sim. & Device [95\% interval] \\
+\midrule
+Log-rank surrogate & 1 & 1.21 (6) & 1.24 [0.80, 1.90] & 0.96 (0) & 1.09 [0.84, 1.40] \\
+ & 2 & 1.13 (4) & 0.85 [0.57, 1.28] & 1.05 (2) & 1.15 [0.87, 1.51] \\
+Square-root control & 1 & 1.22 (6) & 1.02 [0.64, 1.64] & 1.05 (3) & 1.19 [0.93, 1.53] \\
+ & 2 & 1.00 (4) & 0.76 [0.58, 1.22] & 1.23 (3) & 1.00 [0.75, 1.33] \\
+Standard, CVaR$_{0.1}$ & 1 & 1.15 (6) & 0.72 [0.50, 1.27] & 0.93 (2) & 0.96 [0.73, 1.26] \\
+ & 2 & 1.28 (5) & 0.64 [0.42, 0.99] & 0.97 (1) & 0.96 [0.73, 1.27] \\
+Penalty, best $\rho$ & 1 & 1.97 (4) & 1.45 [1.07, 2.42] & 3.73 (4) & 4.10 [3.39, 5.07] \\
+ & 2 & 2.67 (4) & 0.97 [0.67, 1.40] & 3.99 (4) & 5.33 [4.37, 6.66] \\
+\addlinespace
+\multicolumn{2}{@{}l}{Feasible fraction, XY arms} & 0.33 to 0.46 & 0.20 to 0.22 & 0.40 to 0.51 & 0.24 to 0.30 \\
+\bottomrule
+\end{tabular}
+\caption{E4. Post-selected $P_{\rm opt}$ over the standard arm, geometric means over instances. Noisy simulation
+uses the fake\_fez noise model (instances above one in parentheses); device ratios use half-count smoothing,
+with 95\% shot-bootstrap intervals of the geometric mean (4000 draws). The last row gives the medians of the
+fraction of shots with $|x|=k$.}
+\label{tab:e4}
+\end{table}
+
+In the noisy simulation the XY circuits keep 33 to 51\% of their shots in $\F$, and the surrogate's advantage
+over the standard cost shrinks from its noiseless value but survives on binding instances (1.21 at $p=1$ on 6 of
+6 after post-selection). Block 1 ran on \texttt{ibm\_fez} on December 8, 2026, with 100 circuits of 4000 shots in
+ten jobs, one per instance with its arms in random order, using 132 QPU seconds and an M3 calibration of the 34
+measured qubits. The device was noisier than its model (Table~\ref{tab:e4}). The XY circuits kept only 20 to 30\%
+of their shots in $\F$, and their post-selected $P_{\rm opt}$ was 0.45 to 0.80 of the simulated value. M3 changed
+$P_{\rm opt}$ by a few percent at most, so readout error is not where the probability goes. Leaving $\F$ takes
+an error in the two-qubit gates, most of which are in the Dicke-state preparation.
+
+After post-selection the XY arms beat uniform sampling of $\F$ (one-sided binomial test, $p<0.01$) on 3 or 4
+of the 6 binding instances and 3 or 4 of the 4 slack ones. They fail on the two 12-junction instances with
+$k=3$, where all of them sit at the uniform level of 0.0045, as the noisy simulation predicted. On the device the surrogate's advantage over the standard cost is within shot noise, 1.24 at $p=1$ on
+binding instances with an interval of 0.80 to 1.90, and 0.85 at $p=2$. The square-root control and CVaR training
+do no better. The penalty arm gives the best post-selected samples on slack instances, by factors of 4.1 and 5.3.
+There any $\rho\ge0$ has the right ground state, the best $\rho$ on the grid was 0 or at most $0.03\rho_{\rm
+det}$, and at $\rho=0$ the circuit is unconstrained QAOA on $C$ with 33 to 105 two-qubit gates. On binding
+instances it beats the standard arm at $p=1$ (1.45, interval 1.07 to 2.42) but not at $p=2$. Counting all
+shots instead of the post-selected ones, which is what a time to solution counts, it ties the standard arm on
+binding instances (1.37 at $p=1$, above one on 3 of 6, and 0.97 at $p=2$). At depths 1 and 2 on this device the
+outcome is decided by circuit size more than by the phase layer.
+
 
 \section{Discussion}\label{sec:discussion}
 % Points to make:

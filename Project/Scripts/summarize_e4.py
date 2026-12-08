@@ -51,6 +51,82 @@ def uniform_baseline(names) -> pd.Series:
     return pd.Series(out)
 
 
+BOOT = 4000  # shot-bootstrap draws for the hardware intervals
+
+
+def smoothed(hits, shots):
+    """(h + 1/2) / (m + 1): post-selected P_opt with half a count added, so a zero count gives no zero ratio."""
+    return (np.asarray(hits) + 0.5) / (np.asarray(shots) + 1.0)
+
+
+def boot_post(hits: np.ndarray, shots: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Shot bootstrap of the smoothed post-selected P_opt, BOOT draws per circuit, with the post-selected shot
+    count m held fixed: h* ~ Binomial(m, smoothed(h, m))."""
+    draws = rng.binomial(shots[:, None], smoothed(hits, shots)[:, None], size=(len(hits), BOOT))
+    return smoothed(draws, shots[:, None])
+
+
+def hardware_lines(sim: pd.DataFrame, t: pd.DataFrame) -> list[str]:
+    """Block results on the device against the noisy simulation of the same circuits, by regime."""
+    h = pd.read_json(RESULTS / "hardware.jsonl", lines=True)
+    h["uniform"] = h.name.map(uniform_baseline(h.name.unique()))
+    h["post_shots"] = np.round(h.hw_feasible_fraction * h.shots).astype(int)
+    h["post_hits"] = np.round(h.hw_p_opt_post * h.post_shots).astype(int)
+    h["p_vs_uniform"] = [binomtest(k, m, q, alternative="greater").pvalue if m else np.nan
+                         for k, m, q in zip(h.post_hits, h.post_shots, h.uniform)]
+    s = sim.set_index(["name", "arm", "p"])
+    key = list(zip(h.name, h.arm, h.p))
+    h["sim_post"] = s.loc[key, "noisy_p_opt_post"].to_numpy()
+    h["sim_feas"] = s.loc[key, "noisy_feasible_fraction"].to_numpy()
+    usage = h.groupby("job_id").qpu_seconds_job.first()
+    lines = ["## Hardware", "",
+             f"Backend {', '.join(sorted(h.backend.unique()))}, block(s) {', '.join(map(str, sorted(h.block.unique())))}: "
+             f"{len(h)} circuits of {int(h.shots.iloc[0])} shots in {h.job_id.nunique()} jobs, "
+             f"{usage.sum():.0f} QPU seconds charged to the jobs ({usage.min():.0f} to {usage.max():.0f} a job). "
+             "M3: readout-mitigated quasi-probabilities, projected to the nearest probability distribution.", ""]
+    rng = np.random.default_rng(546)
+    for regime, dr in h.groupby("regime"):
+        lines += [f"### {regime.capitalize()} instances ({dr.name.nunique()})", "",
+                  "Medians over instances. Post: shots with |x| = k only. Beats uniform: one-sided binomial p < 0.01 "
+                  "on the raw post-selected shots. Device / sim: hardware over the noisy simulation of the same "
+                  "circuit (fake_fez).", ""]
+        rows = []
+        for (a, p), x in dr.groupby(["arm", "p"]):
+            rows.append([a, p, f"{x.hw_feasible_fraction.median():.2f}", f"{x.sim_feas.median():.2f}",
+                         f"{x.hw_p_opt_post.median():.3f}", f"{x.hwm3_p_opt_post.median():.3f}",
+                         f"{x.sim_post.median():.3f}", f"{(x.hw_p_opt_post / x.sim_post).median():.2f}",
+                         f"{(x.hw_p_opt_post / x.uniform).median():.1f}",
+                         f"{int((x.p_vs_uniform < 0.01).sum())}/{len(x)}",
+                         f"{x.hw_approx_ratio_post.median():.3f}"])
+        lines += table(["arm", "p", "feasible fraction", "sim feasible fraction", "P_opt post", "P_opt post (M3)",
+                        "sim P_opt post", "device / sim", "post / uniform", "beats uniform", "approx. ratio post"],
+                       rows)
+        rows = []
+        for p in sorted(dr.p.unique()):
+            dp = dr[dr.p == p]
+            names = sorted(dp.name.unique())
+            draws = {}
+            for a in ARMS:
+                x = dp[dp.arm == a].set_index("name").loc[names]
+                hits, shots = x.post_hits.to_numpy(), x.post_shots.to_numpy()
+                draws[a] = (smoothed(hits, shots), boot_post(hits, shots, rng))
+            for a in ARMS[1:]:
+                point = draws[a][0] / draws["std"][0]
+                gm = np.exp(np.mean(np.log(draws[a][1] / draws["std"][1]), axis=0))
+                lo, hi = np.percentile(gm, [2.5, 97.5])
+                rows.append([a, p, geo_text(point), f"{lo:.2f} to {hi:.2f}"])
+        lines += ["Post-selected P_opt over the standard arm on the device, paired over instances (geometric mean of "
+                  "ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the geometric "
+                  f"mean, {BOOT} draws):", ""] + \
+            table(["arm", "p", "ratio", "95% interval"], rows)
+        per = dr.pivot_table(index="name", columns=["arm", "p"], values="hw_p_opt_post")
+        lines += ["Device post-selected P_opt per instance (uniform baseline in the last column):", ""] + \
+            table(["instance"] + [f"{a} p={p}" for a, p in per.columns] + ["uniform"],
+                  [[n.replace("synthetic_wdn_", "syn_")] + [f"{v:.3f}" for v in row] +
+                   [f"{dr[dr.name == n].uniform.iloc[0]:.4f}"] for n, row in per.iterrows()])
+    return lines
+
+
 def main() -> None:
     d = pd.read_json(RESULTS / "noisy_sim.jsonl", lines=True)
     t = pd.read_csv(THRESHOLDS).set_index("name")
@@ -113,6 +189,8 @@ def main() -> None:
     lines += ["## How much of the model's P_opt survives the noise (noisy post-selected / model post-selected, "
               "median; for the XY arms the model is all in F_k, so its post-selected P_opt is its P_opt)", ""] + \
         table(["arm", "p", "kept"], [[a, p, f"{v:.2f}"] for (a, p), v in ret.items()])
+    if (RESULTS / "hardware.jsonl").exists():
+        lines += hardware_lines(d, t)
     (RESULTS / "summary.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
