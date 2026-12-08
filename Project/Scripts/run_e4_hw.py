@@ -185,24 +185,27 @@ def submit(args) -> None:
                                         two_qubit_gates=c["two_qubit_gates"], depth=c["depth"]) for c in ordered],
                          purpose=f"E4 hardware block {args.block}")
             logged.append((entry, job))
+            if not args.local:  # logged at once, so a later failure cannot lose a job id
+                with JOBS.open("a") as fh:
+                    fh.write(json.dumps(entry) + "\n")
             print(f"  {name}: job {entry['job_id']} ({len(ordered)} circuits)", flush=True)
         cal_file = RESULTS / f"hw_m3_block{args.block}_{backend.name}{'_local' if args.local else ''}.json"
         if not args.local:
             import mthree
-            mit = mthree.M3Mitigation(backend)
-            mit.cals_from_system(qubits, shots=args.cal_shots, runtime_mode=batch, cals_file=str(cal_file),
-                                 async_cal=True)
-            print(f"  M3 calibration of {len(qubits)} qubits submitted; it writes {cal_file.name}", flush=True)
+            print(f"  M3 calibration of {len(qubits)} qubits: submitting and waiting for it", flush=True)
+            try:  # synchronous, so the job enters the batch before it is closed and the file is written
+                mit = mthree.M3Mitigation(backend)
+                mit.cals_from_system(qubits, shots=args.cal_shots, runtime_mode=batch, cals_file=str(cal_file),
+                                     async_cal=False)
+                print(f"  M3 calibration written to {cal_file.name}", flush=True)
+            except Exception as e:  # the block's jobs are already submitted and logged
+                print(f"  M3 calibration FAILED: {e!r}", flush=True)
     finally:
         if batch is not None:
             batch.close()  # no new jobs; the submitted ones still run
     if args.local:
         for entry, job in logged:
             write_rows(entry, job.result(), None)
-    else:
-        with JOBS.open("a") as fh:
-            for entry, _ in logged:
-                fh.write(json.dumps(entry) + "\n")
 
 
 def write_rows(entry: dict, result, mit, usage: float | None = None) -> None:

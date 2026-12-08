@@ -1,0 +1,580 @@
+% STAT 546 final project paper. Compile with pdfLaTeX (latexmk -pdf STAT546_Project_Paper.tex).
+% Draft of December 8, 2026. \pending{...} marks text that waits for a run; remove every one before submission.
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in,headheight=14pt]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\graphicspath{{../Figures/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\emergencystretch}{2em}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{STAT 546 \textbar{} Final project \textbar{} Anurag Ramesh}
+\fancyhead[R]{December 2026}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\F}{\mathcal{F}_k}
+\newcommand{\pending}[1]{{\color{red}[pending, #1]}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\begin{document}
+
+{\LARGE\bfseries Multicanonical QAOA\par}
+\vspace{4pt}
+{\large Reweighting the cost Hamiltonian with a stochastic-approximation estimate of the density of states,
+for sensor placement in water distribution networks\par}
+\vspace{6pt}
+{Anurag Ramesh, STAT 546, Purdue University\par}
+\vspace{8pt}
+
+\begin{abstract}
+\noindent Adiabatic quantum optimization and the quantum approximate optimization algorithm (QAOA) slow down
+where the spectral gap of the interpolating Hamiltonian closes, and at a first-order transition it closes
+exponentially in the problem size. Multicanonical sampling removes the classical form of this obstacle by
+weighting each energy level by the inverse of its number of states, and stochastic approximation Monte Carlo
+(SAMC) learns those numbers as it runs. I move the same idea inside the quantum algorithm. Each feasible
+solution keeps its rank, but its cost is replaced by the normalized logarithm of the number of feasible
+solutions that are at least as good, a quantity SAMC estimates without knowing the optimum. On the $p$-spin
+model the transform turns the first-order transition into a continuous one, and the minimum gap closes as
+$N^{-1.25}$ instead of exponentially. On sensor placement in water networks, a quadratic knapsack problem with
+Gurobi optima for every instance, and with a complete-graph mixer, the exact transform gives a minimum gap 6.1
+times that of the standard cost
+and 1.37 times that of the best concave control that is given the optimum (18 of 18 instances). Plain binned
+SAMC keeps only two thirds of that gain, because binning erases the step between the best and second-best
+solution. An archive of the lowest states the chain visits, which leaves the chain unchanged, restores the
+exact gap on every instance, including held-out instances of 593{,}775 states. A quadratic fitted to the
+transform on the pipe edges costs the same gates as standard QAOA, and at depth 8 with angles trained by
+simultaneous perturbation stochastic approximation (SPSA) its median probability of the optimum is 0.55, against
+0.07 for the standard cost (14 of 14 instances). \pending{penalty baseline, hardware block 1}
+\end{abstract}
+
+\section{Introduction}
+
+Water utilities place a small number of quality sensors at junctions of the network so that contamination is
+detected quickly wherever it starts. Choosing $k$ of $n$ junctions to minimize a cost that rewards covering
+demand and the most used pipes is a quadratic knapsack problem \cite{speziali,gallo}, NP-hard in general, and
+a common test problem for quantum optimization. Speziali et al.\ \cite{speziali} solved it by quantum annealing
+of a penalty formulation. In this paper all sensor weights equal one, so the constraint counts sensors, and
+the optimum always uses all $k$ of them. The feasible set is then the set $\F$ of bit strings with exactly $k$
+ones, and quantum algorithms that never leave it are available. A Dicke state is the uniform superposition over
+$\F$ \cite{dicke}, and XY mixers move a sensor between junctions without changing their number
+\cite{hadfield,wangxy}.
+
+The time an adiabatic algorithm needs grows like the inverse square of the minimum spectral gap
+$\Delta_{\min}$ along the interpolation. At a first-order quantum phase transition the gap closes exponentially
+in $n$ \cite{jorg,seki}, and recent analyses show that where it closes, and how far, is set by the density of
+states of the cost, which they describe as intractable to compute \cite{villanueva,braida}. Classical Monte
+Carlo meets the same obstacle in another form. A sampler driven by temperature crosses a first-order
+transition only by rare jumps between a disordered phase that holds almost every state and an ordered phase
+that holds very few. Multicanonical sampling \cite{berg} and the Wang--Landau algorithm \cite{wanglandau}
+remove the obstacle by weighting each energy level by the inverse of its number of states, and SAMC
+\cite{samc} learns that number by stochastic approximation, with a convergence theory.
+
+This paper moves the multicanonical weighting inside the quantum algorithm. For a feasible solution $x$ let
+$G(C(x))$ be the number of feasible solutions with cost at most $C(x)$. The phase separator of QAOA, and the
+problem Hamiltonian of annealing, use $\log G(C(x))/\log|\F|$ in place of $C(x)$. The transform keeps the
+ranking of every solution, needs only the counts, which SAMC estimates, and never needs the optimum. It is
+also invariant to every increasing reparametrization of the cost, so a single normalization serves every
+instance.
+
+The main findings are these.
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=2pt]
+\item \emph{Mechanism.} On the $p$-spin ferromagnet the transform makes the transition continuous at
+$s^*=1/(1+w/\ln2)$, and the minimum gap closes as $N^{-1.25}$ up to $N=4096$, where the standard cost's gap is
+below $10^{-7}$ from $N=256$ on. A criterion on the classical path of a mean-field model, the global minimizer of
+the semiclassical energy, predicts the scaling of the quantum gap in all twelve model and transform pairs
+tested. The constrained planted model shows the limits, with a secondary barrier that the transform lowers but
+does not remove.
+\item \emph{Estimation.} The gain depends on the lowest levels of the spectrum. Plain binned SAMC keeps 0.66
+of the exact transform's minimum gap (geometric mean over 18 water-network instances), because inside its
+lowest bin the step from the best to the second-best solution disappears. A fixed-size archive of the lowest
+distinct states the chain visits, which uses no random numbers and so leaves the chain unchanged, restores the
+exact gap on all 18 instances and on two held-out instances with 593{,}775 feasible states.
+\item \emph{A circuit for hardware.} A weighted least-squares quadratic fitted to the transform on the pipe
+edges has the gate count of standard QAOA. With angles trained by SPSA it reaches a median probability of the
+optimum of 0.55 at depth 8, against 0.07 for the standard cost and 0.32 for the log-rank transform it was
+fitted to. Stochastic gradient Langevin dynamics (SGLD) driven by SPSA gradients behaves like SPSA, because the
+temperature that shot noise already contributes exceeds the injected one.
+\item \emph{Baselines.} Conditional value at risk (CVaR) training \cite{cvar} puts the rank of the samples
+into the training loss rather than the Hamiltonian, and helps the standard and log-rank circuits by factors of
+1.2 to 1.7. A penalty formulation needs a penalty above an exact threshold $\rho^*$, which I compute for all 194
+instances from Gurobi optima at a few cardinalities. At $\rho^*$ the feasible solutions keep a median of only
+0.7\% (real networks) and 2.4\% (synthetic) of the scaled energy range. \pending{trained penalty QAOA}
+\item \emph{Hardware.} \pending{IBM block 1, with 100 circuits over five arms, two depths and ten instances}
+\end{enumerate}
+
+The statistical tools are those of the course. SAMC estimates the density of states, the Robbins--Monro
+recursion drives both SAMC and SPSA, SGLD trains the circuits, weighted least squares and the Lasso build the
+surrogate, and paired tests and the bootstrap compare the arms. The properties the method relies on are stated
+as nine theorems, of which I proved two in Lean 4 \cite{lean4,mathlib}. Section~\ref{sec:problem} states the
+problem and the quantum algorithms, Section~\ref{sec:methods} the transform, its estimation, the surrogate,
+the training and the baselines, Section~\ref{sec:theory} the mechanism and the error bound,
+Section~\ref{sec:results} the experiments, and Section~\ref{sec:discussion} what they show and what they do
+not.
+
+\section{Problem and background}\label{sec:problem}
+
+\subsection{Sensor placement as a quadratic knapsack problem}
+
+For a network $G=(V,E)$ with $n=|V|$ junctions, $x_i=1$ places a sensor at junction $i$, and
+\begin{equation}\label{eq:qkp}
+\min_{x\in\{0,1\}^n}\; C(x)=\sum_{i\in V}c_ix_i+\sum_{(i,j)\in E}w_{ij}(1-x_i)(1-x_j)
+\quad\text{subject to}\quad \sum_{i\in V}x_i\le k .
+\end{equation}
+Here $c_i$ is the normalized demand at junction $i$ plus a degree term and $w_{ij}\ge0$ is the edge
+betweenness of pipe $(i,j)$, so a pipe with no sensor at either end costs its betweenness \cite{speziali}. The
+$c_i$ can be negative, because some real networks have negative demands. The instances come from my earlier
+code \cite{qopt}. There are 90 instances on 45 real networks with 12 to 964 junctions from the Water
+Distribution System Research Database \cite{wdsrd}, two budgets per network, and 100 synthetic instances from a
+generator of networks with 10 to 100 junctions (five seeds and two budgets per size). For the hardware
+experiment I added four 12-junction synthetic instances from the same generator. Every instance stores its
+Gurobi optimum. The optimum uses exactly $k$ sensors on every real network with at most 272 junctions and on
+every synthetic one, so all quantum arms work on $\F=\{x\in\{0,1\}^n\mid |x|=k\}$, with $|\F|=\binom nk$.
+
+\subsection{Constraint-preserving QAOA and annealing}
+
+The quantum algorithms start in the Dicke state $|D^n_k\rangle$, the uniform superposition over $\F$
+\cite{dicke}. The XY mixer on a graph $M$ is
+\begin{equation*}
+H_M=-\tfrac12\sum_{(i,j)\in M}\bigl(X_iX_j+Y_iY_j\bigr),
+\end{equation*}
+and each of its terms swaps the bits of two junctions or gives zero, so $H_M$ commutes with $\sum_iZ_i$ and the
+state never leaves the span of $\F$ \cite{wangxy}. The graph $M$ is a design choice separate from the network.
+On the complete graph a sensor can jump between any two junctions in one step, on the pipe graph it can only
+slide along a pipe, and a ring suits the connectivity of hardware. Annealing follows
+$H(s)=(1-s)H_M/\lambda_M+s\,f(H_C)$ for $s$ from 0 to 1, where $f(H_C)$ is diagonal with entries $f(C(x))$ and
+$\lambda_M$ is the largest eigenvalue of $-H_M$ on $\F$. QAOA of depth $p$ \cite{farhi,hadfield} applies
+$e^{-i\gamma_\ell f(H_C)}$ and then $e^{-i\beta_\ell H_M}$ for $\ell=1,\dots,p$, with angles trained to lower
+the expected cost. Every arm uses the same normalization, with $f$ scaled to $[0,1]$ and the mixer's ground
+energy equal to $-1$. The minimum gap $\Delta_{\min}$ is the smallest difference between the two lowest
+eigenvalues of $H(s)$ over $s\in[0,1]$, and the adiabatic run time grows like $\Delta_{\min}^{-2}$.
+
+\section{Methods}\label{sec:methods}
+
+\subsection{The multicanonical transform}
+
+Let $G(E)=|\{x\in\F\mid C(x)\le E\}|$ be the cumulative density of states on the feasible set and
+\begin{equation}\label{eq:transform}
+v(x)=\frac{\log G(C(x))}{\log|\F|}\in[0,1],\qquad f_\alpha(x)=1-\bigl(1-v(x)\bigr)^\alpha,\quad \alpha>0 .
+\end{equation}
+At a unique optimum $v=0$, and at the worst solutions $v=1$. The transform is strictly increasing in $C$, so the
+optimum and the full ranking are unchanged. It depends on $C$ only through the ordering and the counts, so it is
+the same for $\varphi\circ C$ and every strictly increasing $\varphi$. For $\alpha=1$, $f_1=v$ is the
+normalized log-rank, the multicanonical case. As $\alpha\to\infty$, $f_\alpha$ tends to the indicator that $x$
+is not optimal, the oracle of threshold QAOA \cite{golden} with its threshold at the optimum. For $\alpha<1$ the
+transform is steeper near the typical energies, which Section~\ref{sec:theory} shows matters on mean-field
+models. The logarithm is what spreads the good solutions apart. The linear rank $G(C(x))/|\F|$ keeps the same
+order but presses every good solution toward zero, and it is one of the controls.
+
+\subsection{Estimating the density of states with SAMC}
+
+Partition an energy range into bins $B_1,\dots,B_m$ and let $J(x)$ be the bin of $x$. SAMC \cite{samc} targets
+$\pi_\theta(x)\propto e^{-\theta_{J(x)}}$ on $\F$ with Metropolis--Hastings moves that remove one sensor and add
+one at an empty junction, a symmetric proposal. After each step it updates
+\begin{equation}\label{eq:samc}
+\theta_{t+1}=\theta_t+\gamma_{t+1}\bigl(e_{J(x_{t+1})}-\bar\pi\bigr),\qquad \gamma_t=\frac{t_0}{\max(t_0,t)},
+\end{equation}
+with uniform desired frequencies $\bar\pi$ and $t_0=1000$, the update rule of the course SAMC module. Under the
+conditions of \cite{samc}, $\theta_{t,i}\to\log g_i+c$ on the visited bins, where $g_i$ is the number of
+feasible states in bin $i$. The constant $c$ is fixed exactly, since $\sum_ig_i=\binom nk$, and cumulative sums
+give $\hat G$. A swap changes $C$ only through the two junctions and their pipes, so a step costs $O(k+\deg)$. I
+wrote the sampler in Numba and checked it against exact enumeration.
+
+SAMC is never given the optimum or the cost range. A first stage of $B/10$ steps runs on 100 bins between
+bounds on $C$ that need no solver. A second stage of $B$ steps starts from the best state the first one found
+and runs on 100 bins spanning the lowest and highest costs it saw. Both stages count toward the cost. Between
+bin edges $\log\hat G$ is interpolated linearly, as in contour SGLD \cite{csgld}, so $\hat f$ is smooth in $C$.
+
+\emph{An exact tail.} The interpolation also smooths away the bottom of the spectrum. Inside the lowest bin
+$\log\hat G$ rises linearly from 0, while the exact $\log G$ jumps from 0 to $\log2$ between the best and the
+second-best state, and that jump sets the final gap $f_{(2)}-f_{(1)}$ of the anneal. SAMC visits individual
+states, so it can keep the best of them. During the second stage the sampler keeps an archive of the $K$
+lowest-cost distinct states it has entered, with $K=100$ or 200 fixed before any run. A state is identified by a
+64-bit Zobrist hash \cite{zobrist}, updated by two XOR operations per accepted swap and confirmed by comparing
+the occupied junctions. The archive draws no random numbers, so the chain is identical with or without it. When
+a new state pushes out the highest archived one, the archive records the lowest cost it has dropped, and every
+visited state below that cutoff is in the archive. Below the cutoff $\hat G$ is the exact rank among the
+archived states, and above it $\log\hat G$ rises linearly from $\log K$ to the next bin edge, where the binned
+estimate resumes. The rank is exact if the chain visited every state below the cutoff. As a check I count how
+often the chain entered each archived state. If no state was entered only once, the Good--Turing estimate of
+the probability mass of unvisited states there is zero.
+
+\emph{Truncation.} To test whether the transform secretly needs the answer, the density of states is hidden
+below a cutoff $E_c$ that leaves the best 10, 100 or 1000 feasible solutions unseen. Under the linear rule
+$\log\hat G$ continues below $E_c$ with the slope of the lowest three visited bins, so $\hat f$ is affine in $C$
+there. Under the flat rule $\hat G$ stays at its value at $E_c$, so $\hat f$ is constant below it, a threshold.
+
+\subsection{A quadratic surrogate}
+
+The exact transform is a function of the cost with many distinct values, and on hardware each distinct
+eigenvalue difference costs gates. On $\F$ every function is a polynomial of degree at most $k$, and I fit a
+quadratic
+\begin{equation*}
+q(x)=b_0+\sum_ib_ix_i+\sum_{(i,j)\in M_q}b_{ij}x_ix_j
+\end{equation*}
+to $\hat f_1$ by weighted least squares on SAMC samples (every 200th state of the second stage). SAMC visits
+every bin about equally often, and the fit keeps that measure. Each bin gets the same total weight, times
+$1+\tau/(1+\mathrm{rank}(x))$ with $\tau=10$ for the best samples. Reweighting by $e^{\theta_{J(x)}}$ to the
+uniform measure on $\F$ would be the wrong target. Those weights span a factor of about $|\F|$, so a few samples
+from the most crowded bins would carry the fit, and the low tail, which decides the gap, would get almost no
+weight. A tempered weight $e^{\gamma\theta_{J(x)}}$ with $\gamma=1/4$ checks this choice. The pattern $M_q$ is
+the pipe edges, which keeps the gate count of standard QAOA, all pairs, with $n(n-1)/2$ two-qubit rotations per
+layer, or the pipe edges plus pairs selected by a Lasso \cite{tibshirani}. Each fit is made twice, to plain
+binned SAMC and to SAMC with the exact tail. With all pairs the fit is exact for $k\le2$, because a $k=2$ state
+$e_i+e_j$ has its own coefficient $b_{ij}$. The pipe-edge fit is not, since two junctions without a pipe between
+them get $b_0+b_i+b_j$.
+
+\subsection{Training the circuits}
+
+For the transformed arms the loss is the expected transform $L(\vartheta)=\mathbb
+E_{x\sim p_\vartheta}[\hat f_1(x)]$ over the output distribution of the circuit with angles
+$\vartheta=(\gamma_1,\dots,\gamma_p,\beta_1,\dots,\beta_p)$, and for the standard arm it is the expected scaled
+cost. It is estimated from 1000 shots per evaluation. The parameter-shift rule does not apply to
+$e^{-i\gamma f(H_C)}$, which has many distinct eigenvalue differences, so all three trainers use loss values
+only. Each starts from the Trotterized-annealing (TQA) angles $\gamma_\ell=s_\ell\,\delta t$ and
+$\beta_\ell=(1-s_\ell)\,\delta t$ with $s_\ell=(\ell-\tfrac12)/p$ \cite{sack}, with $\delta t$ the best of
+12 values on a geometric grid from 0.1 to 50, one evaluation each. Each run has a budget of 800 evaluations,
+the scan included.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt]
+\item \emph{SPSA} \cite{spall} estimates the gradient from two evaluations at $\vartheta\pm c_t\Delta_t$, with
+$\Delta_t$ a vector of random signs, and steps $\vartheta_{t+1}=\vartheta_t-a_t\hat g_t$ with Spall's gains
+$a_t=a/(t+A)^{0.602}$ and $c_t=c/t^{0.101}$. I use $c=0.2$, $A$ equal to a tenth of the iterations, and $a$ set
+from five gradient estimates at the start so that the first step moves each angle by about 0.2.
+\item \emph{SGLD driven by SPSA gradients} \cite{welling,roy} adds Langevin noise,
+$\vartheta_{t+1}=\vartheta_t-a_t\hat g_t+\sqrt{2a_tT_t}\,\xi_t$ with $T_t=T_0/\ln(t+e)$ and $T_0=10^{-3}$, and
+keeps SPSA's gains, so the two differ only by the injected noise. The gradient estimate is itself noisy, like a
+minibatch gradient. If one loss evaluation has variance $\sigma^2$, each component of $\hat g_t$ has variance
+about $\sigma^2/(2c_t^2)$, which adds about $a_t\operatorname{Var}(\hat g_t)/2$ to the temperature. For $T_t$ to
+remain the temperature that counts, $a_t/(c_t^2T_t)\to0$ is needed. Spall's gains give $a_t/c_t^2\propto
+t^{-0.4}$, so a logarithmic schedule satisfies it in the limit, and the runs report the effective temperature
+$T_t+a_t\widehat{\operatorname{Var}}(\hat g_t)/2$.
+\item \emph{COBYLA} \cite{powell} from the same start, restarted from its best point while budget remains, is
+the usual practical choice and serves as a reference from outside the course.
+\end{itemize}
+The settings above were fixed before any main run, from a pilot of 384 runs on two instances that the
+experiments do not use. Each trainer's best setting was at the edge of its pilot grid, so the trainers may not be
+fully tuned, but they had equal budgets and the same pilot.
+
+\emph{CVaR training.} $\mathrm{CVaR}_\eta$ is the mean of the best fraction $\eta$ of the sampled losses
+\cite{cvar}. Training on it with $\eta\in\{0.1,0.25\}$ instead of the mean puts the rank of the samples into the
+loss, while the transform puts it into the Hamiltonian, so this baseline asks where the rank belongs.
+
+\subsection{Controls and baselines}
+
+Each comparison asks whether something simpler does the same job. The \emph{standard} arm uses $C$ scaled to
+$[0,1]$ on $\F$. The \emph{concave controls} $\bigl((C-C^*)/(C_{\max}-C^*)\bigr)^{1/2}$ and $^{1/4}$ stretch the
+low end of the spectrum without any density of states, and they are given the exact optimum $C^*$, an advantage
+the multicanonical arm does not have. The \emph{linear rank} tests the logarithm, and \emph{threshold QAOA}
+\cite{golden} tests whether the gain is only that of the limit $\alpha\to\infty$. CVaR training is the fourth
+baseline, and the penalty formulation the fifth.
+
+\subsection{The penalty formulation and its range}\label{sec:penalty}
+
+The usual way to give QAOA a constraint is a penalty \cite{lucas},
+\begin{equation*}
+C_\rho(x)=C(x)+\rho\,(|x|-k)^2,\qquad x\in\{0,1\}^n,
+\end{equation*}
+with the start $|+\rangle^{\otimes n}$ and the transverse-field mixer $-\frac1n\sum_iX_i$, so the state moves
+through all $2^n$ strings and $f$ is $C_\rho$ scaled to $[0,1]$ over $\{0,1\}^n$. Constraint-preserving mixers
+were introduced to avoid such terms \cite{hen,hensarandy}, and the penalty weight is known to change the gap
+\cite{roch}. A penalty arm is a fair baseline only at a sensible $\rho$, and in earlier work on QAOA
+preconditioning \cite{ramesh} thresholds of this kind bracketed the useful range. With
+$C^*_m=\min_{|x|=m}C(x)$, the exact threshold is
+\begin{equation}\label{eq:rhostar}
+\rho^*=\max_{m\neq k}\frac{C^*_k-C^*_m}{(m-k)^2}.
+\end{equation}
+For $\rho>\rho^*$ every minimizer of $C_\rho$ is feasible and they are the constrained minimizers, and for
+$\rho<\rho^*$ no minimizer is feasible. Computing $\rho^*$ does not need enumeration. The term for $m$ is at
+most $(C^*_k-\min_xC)/(m-k)^2$, so Gurobi solves at cardinalities moving out from $k$ can stop once that bound
+falls below the running maximum. A bound that needs no solver comes from local moves. Removing sensor $i$ from
+a placement with too many changes $C$ by at most $W_i-c_i$, with $W_i=\sum_{j:(i,j)\in E}w_{ij}$, adding one to a
+placement with too few changes it by at most $c_i$, and either move lowers the penalty by at least $\rho$. Hence
+$\rho^*\le\rho_{\rm det}=\max_i\max(c_i,W_i-c_i)$, which needs only $w_{ij}\ge0$.
+
+A larger $\rho$ is safer for feasibility but squeezes the cost. After scaling, the feasible solutions occupy
+only the fraction
+\begin{equation*}
+\kappa(\rho)=\frac{\max_{\F}C-\min_{\F}C}{\max_xC_\rho-\min_xC_\rho}
+\end{equation*}
+of the range, while the XY arms have $\kappa=1$. For $\rho>\rho^*$ the final gap of the penalty anneal is at most
+$\kappa(\rho)$ times that of the standard XY arm. The sign of $\rho^*$ defines three regimes. It is positive
+(binding) when some other cardinality beats $k$ on cost, zero (tied) when another cardinality ties with $k$, and
+negative (slack) when $k$ sensors beat every other count, so that any $\rho\ge0$ works. On binding instances
+the grid is $\rho/\rho^*\in\{0,0.25,0.5,0.9,1.1,1.5,2,4,8\}$ plus $\rho_{\rm det}$, in units of $\rho^*$ because
+$\rho_{\rm det}/\rho^*$ ranges from 2.2 to 142 across instances. On tied and slack instances the grid is
+$\rho/\rho_{\rm det}\in\{0,0.01,0.03,0.1,0.3,1\}$. The two groups are reported separately, and the penalty arm
+enters each comparison at its best $\rho$, chosen per instance with knowledge of $\rho^*$.
+
+\subsection{Simulation and hardware}
+
+The gaps and the trained circuits of the XY arms are computed exactly in the $\binom nk$-dimensional feasible
+subspace, with sparse matrices up to $5\times10^5$ states. The penalty arm needs all $2^n$ amplitudes and runs to
+20 qubits, using the fact that the transverse-field mixer is a product of one-qubit rotations. Minimum gaps come
+from a coarse grid of 41 values of $s$ refined around each local minimum, and annealing runs are Trotterized
+with step 0.25.
+
+The hardware circuits prepare the Dicke state \cite{dicke}, apply one Trotter step of the XY mixer on a ring
+(even edges, then odd ones), and a phase layer with one two-qubit $ZZ$ rotation per pipe, so the surrogate
+costs exactly what the standard cost does. The penalty circuit applies its all-pairs phase layer through a swap
+network. Every circuit is first run on Aer \cite{qiskit}, noiselessly (checked against the exact distribution)
+and with the noise model of the target device. Hardware block 1 has ten instances of 10 and 12 junctions, six
+binding and four slack, five arms (the standard cost, the log-rank surrogate, the square-root control, the
+standard circuit trained on $\mathrm{CVaR}_{0.1}$, and the penalty arm at its best $\rho$), and depths 1 and 2,
+which gives 100 circuits of 4000 shots. All arms of an instance run in one job in random order. The measures are
+the probability of the optimum $P_{\rm opt}$, the approximation ratio and the feasible fraction, over all shots
+and after keeping only shots with $|x|=k$, which for the XY arms is symmetry verification \cite{bonet}.
+Readout errors are mitigated with M3 \cite{nation}. \pending{device, date, calibration}
+
+\subsection{Statistics}
+
+Arms are compared in pairs on the same instances. I report the geometric mean of the ratio of a measure
+between two arms, its median and range, the number of instances where the ratio exceeds one, and the
+Wilcoxon signed-rank test on the log ratios. Hardware arms are compared within jobs, with multinomial
+bootstrap intervals for $P_{\rm opt}$. \pending{Holm correction across the family of comparisons}
+
+\section{Theory}\label{sec:theory}
+
+\subsection{Why the transform removes the first-order transition of the $p$-spin model}
+
+In the $p$-spin model $C=-Nm^p$ with magnetization $m$, and with the driver $-\frac1N\sum_iX_i$ the
+semiclassical energy per spin is $-(1-s)\sqrt{1-m^2}+s\,\tilde f(m)$. The driver's ground state sits at $m=0$,
+the typical energy where almost all states live. The standard cost is flat there for $p\ge3$, so the state
+stays at $m=0$ until a distant minimum near $m=1$ overtakes it, which is the first-order jump. The transform
+changes the cost exactly where the state is. Near $m=0$, $\log G$ is the entropy $N[\ln2-m^2/2+O(m^4)]$, so
+$1-v=m^2/(2\ln2)+O(m^4)$, and with the transform spanning a range $w$ per spin ($w=1$ in the experiments),
+\begin{equation*}
+\tilde f(m)=\text{const}-\frac{w\,m^2}{2\ln2}+O(m^4)
+\end{equation*}
+for every $p$. The $m^2$ coefficient of the semiclassical energy, $(1-s)/2-s\,w/(2\ln2)$, changes sign at
+\begin{equation}\label{eq:sstar}
+s^*=\frac{1}{1+w/\ln2},\qquad s^*=0.409\ \text{for}\ w=1,
+\end{equation}
+and the $m^4$ coefficient there is $s^*w/(24\ln2)>0$, so the instability is continuous. The expansion alone
+does not exclude a distant minimum, but here it can be excluded exactly. For $m>0$, $\tilde f(m)=w\,h((1+m)/2)$
+with $h$ the binary entropy in bits, and with $u=\operatorname{artanh}m$ a stationary point satisfies
+$\sinh u/u=s\,w/((1-s)\ln2)$. The left side increases strictly from 1, so for $s\le s^*$ the energy increases
+with $|m|$ and the minimum stays at $m=0$, while for $s>s^*$ the unique minimum $m^*(s)=\tanh u^*$ grows
+continuously from 0, like $\sqrt{s-s^*}$. For $\alpha<1$ the transformed energy behaves like
+$\text{const}-w(m^2/2\ln2)^\alpha$, a cusp $|m|^{2\alpha}$ that dominates the driver's $m^2/2$, so $m=0$ is
+unstable for every $s>0$.
+
+\subsection{A global criterion}
+
+An instability at the start does not make the transition continuous, since the state can leave the typical
+point and still meet a barrier later. On the macroscopic coordinate $x$ of a mean-field model, the
+magnetization or the overlap with a planted set, I follow the global minimizer $x^*(s)$ of
+$e_s(x)=(1-s)e_M(x)+s\tilde f(x)$. The transition is first order exactly when $x^*$ jumps between two minima
+separated by a barrier, that is, when $e_s$ rises between them at the $s$ where they exchange. A fast but
+monotone move, like the $\sqrt{s-s^*}$ onset, is not a jump. Both terms of $e_s$ are computable from the density
+of states and from how the mixer moves mass between overlap classes.
+
+The planted $k$-subset model shows the limit of the transform. Its optimum is a single configuration, and next
+to it $\log G$ rises with infinite slope while the XY mixer's energy has a finite slope. Once $s$ is moderate
+the planted state is a separate local minimum of $e_s$, and the transition is continuous only if the bulk
+minimum reaches it first. At $\alpha<1$ the cusp moves the bulk minimum off the typical overlap at once, but it
+stops short of the planted state, and the two minima exchange across a barrier. Near the optimum
+$f_\alpha\approx\alpha v$, so $\alpha$ scales the singularity there but does not remove it. In the $p$-spin
+model the driver's energy has an infinite slope at $m=1$ that wins over the entropy, so the optimum is never a
+separate minimum.
+
+\subsection{Robustness to estimation error}
+
+By Weyl's inequality \cite{horn} the eigenvalues of $H(s)$ move by at most $s\|\hat f-f\|_\infty$ when $f$ is
+replaced by an estimate $\hat f$, so
+\begin{equation}\label{eq:weyl}
+|\Delta_{\min}(\hat f)-\Delta_{\min}(f)|\le2\|\hat f-f\|_\infty .
+\end{equation}
+For $\alpha=1$, $\|\hat f-f\|_\infty=\|\log\hat G-\log G\|_\infty/\log|\F|$, so the gap survives once the error in
+$\log G$ is below $\tfrac12\Delta_{\min}\log|\F|$, and the factor $\log|\F|$ grows with $n$. For $\alpha\neq1$,
+$df_\alpha/dv=\alpha(1-v)^{\alpha-1}$ is unbounded at $v=1$ when $\alpha<1$. Errors at the typical energies are
+then amplified exactly where $\alpha<1$ gets its larger gap.
+
+\subsection{Formal verification}
+
+Table~\ref{tab:lean} lists the statements the method relies on. Lean checks these exact statements, not the
+floating-point code or the convergence of SAMC, which rests on the theorem of \cite{samc}. Each statement also
+has a property test in the Python suite, and \texttt{\#print axioms} confirms that the proofs use only Lean's
+three standard axioms.
+
+\begin{table}[!htbp]
+\small
+\begin{tabularx}{\textwidth}{@{}lLl@{}}
+\toprule
+& Statement & Status \\
+\midrule
+T1 & $|\F|=\binom nk$, and each XY term maps $\F$ to $\F$ or to 0 & \pending{Lean} \\
+T2 & $f_\alpha\in[0,1]$, $f_\alpha$ is strictly increasing in $C$, has the minimizers of $C$, and is invariant to
+increasing reparametrization & proved \\
+T3 & With a unique optimum, $f_\alpha\to\ind\{x\text{ not optimal}\}$ as $\alpha\to\infty$ & \pending{Lean} \\
+T4 & For $k\le2$ the all-pairs quadratic fit on $\F$ is exact & \pending{Lean} \\
+T5 & The gap bound \eqref{eq:weyl}, given Weyl's inequality & \pending{Lean} \\
+T6 & The sign change of the $m^2$ coefficient at $s^*$ and the positive $m^4$ coefficient there; $\sinh u/u$
+strictly increasing and above 1 for $u>0$ & proved (the step from these to the unique minimizer is on paper) \\
+T7 & The SAMC update keeps $\sum_i\theta_i$ fixed, and $\hat g$ does not depend on the constant & \pending{Lean} \\
+T8 & For $\rho>\rho^*$ every minimizer of $C_\rho$ is feasible, and for $\rho<\rho^*$ none is & \pending{Lean} \\
+T9 & If every $w_{ij}\ge0$, then $\rho^*\le\rho_{\rm det}$ & \pending{Lean} \\
+\bottomrule
+\end{tabularx}
+\caption{The statements behind the method and their status in Lean 4 with Mathlib.}
+\label{tab:lean}
+\end{table}
+
+\section{Results}\label{sec:results}
+
+% Every number below the TODO lines comes from Project/Results/*/summary.md; keep the prose sparse where a table
+% shows the values.
+
+\subsection{E1. The mechanism on mean-field models}
+% Results/e1/summary.md. Exact reductions to N+1 or k+1 dimensions, N up to 4096, w = 1.
+% p-spin: std gap 4.2e-3 (N=32) -> 7.5e-7 (128) -> <=1e-7 from 256. a=1 power law N^-1.25 (4.6e-5 at 4096);
+%   a=0.5 and 0.3 close as N^-1.0 (3.0e-4 and 2.7e-4 at 4096). s_min for a=1 -> s* = 0.4094 (0.4166 at 32,
+%   0.4099 at 4096).
+% planted n/4: every transform exponential; a=1 rate 0.118/qubit (worse than std 0.093), a=0.5 0.027, a=0.3 0.019.
+%   Barriers 5.6e-2 (a=1), 9.6e-3 (a=0.5), 4.7e-3 (a=0.3).
+% planted n/2: std is already polynomial (N^-1.5); every transform is worse (a=1 below 1e-7 from N=128).
+% Global criterion right on 12/12; the local rule (instability before the endpoint crossing) 7/12. Its misses are
+%   the four planted a<1 rows (secondary barrier) and planted n/2 std (cost not flat at the typical point).
+\pending{E1 prose and a figure of the gap against $N$ for the three models}
+
+\subsection{E2. Gaps on water networks and the SAMC estimate}
+% Results/e2/summary.md. 18 gate instances (500 to 5e5 states; 12 binding, 6 slack or tied), complete mixer.
+% SAMC found the optimum in 100% of 855 runs. Error in v: median MC 0.0031 at B=1e7, total 0.044 (binning).
+% exact a=1 / std 6.05 (18/18); / best control 1.37 (1.10 to 1.72, 18/18).
+% samc7 a=1 / exact 0.66 (3/18 above 1); / std 3.99 (17/18); / best control 0.90 (11/18, p = 0.7).
+% Final gap samc7/exact 0.45 (0/18 above 1): the lowest bin removes the G = 1 -> 2 step.
+% tail archive K=100/200: 1.00 on 18/18; equals the exact K lowest states in 190/190 runs; min entries per state
+%   264; Good-Turing unseen mass 0. Within 2% of exact in all 350 searches.
+% held-out n=30 k=6 (593,775 states): within 0.7% in all 40 searches; plain samc7 min gap 0.63 to 1.05 of exact,
+%   final gap 0.27 to 0.56; exact/tail beats std 1.5 to 5.9x and the best control 1.18 to 1.75x on all 4
+%   (instance, mixer) pairs.
+% Truncation (linear rule): 0.60 / 0.58 / 0.48 of exact for 10 / 100 / 1000 hidden; still 3.2 to 3.7x std.
+% Pipe mixer (17 instances, test_18nodes excluded, disconnected pipe graph): exact / std 5.17 (16/17) but exact /
+%   best control 0.77 (6/17): with the pipe mixer the concave controls win. Report this plainly.
+% Regimes: binding samc7/std 4.43, slack 3.22; tail/std 6.19 and 5.79.
+% Penalty thresholds (Results/thresholds): rho_det/rho* median 16.6 real, 7.4 synthetic; m* = k+1 always;
+%   kappa(rho*) median 0.007 real, 0.024 synthetic; 0.036 to 0.18 on the 17 binding instances with n <= 24.
+\pending{E2 prose, gap table, SAMC-against-exact figure}
+
+\subsection{E3. Trained QAOA, the surrogate and the baselines}
+% Results/e3/summary.md, angle_check.md. 14 instances (500 to 5e4 states; 9 binding, 5 slack), complete mixer.
+% Surrogates (5 SAMC seeds): gap / exact: pipe 0.68 plain -> 0.80 tail; lasso 0.71 -> 0.95; all 0.82 -> 1.05.
+%   Tail / plain 1.19 to 1.33 with the same R^2 (0.93 pipe, 0.98 lasso, 0.99 all).
+%   q-pipe ranks the optimum second on Jilin (argmin q optimal on 93%); the Lasso fixes it.
+% Anneal P_opt at T=100 / std: logrank 3.6x (14/14), q-pipe 6.1x (14/14), sqrt 2.4x. Exact DOS = SAMC tail.
+% Trained (SPSA, p=8 medians): q-pipe 0.55, q-all 0.57, logrank 0.32, sqrt 0.17, std 0.07.
+%   q-pipe / std 6.2x at p=8 (14/14); 7.4x at p=1.
+% Angle check: same loss f_1 for logrank and q; exact-loss L-BFGS-B ceiling keeps q-pipe above logrank at p=8
+%   (0.74 vs 0.60 to 0.63 on the instances checked). Trained dt never at the grid top for logrank.
+% Trainers: SGLD/SPSA 0.95 to 1.06 at every p; effective temperature 0.0016 -> 0.0009 vs T_t 0.00076 -> 0.00017.
+%   COBYLA/SPSA 1.14 at p=1, 0.44 at p=8 (0/70 above 1).
+% CVaR/mean (SPSA): std 1.17 (eta 0.1), 1.37 (0.25); logrank 1.40, 1.70; q-pipe 0.65, 0.96.
+%   Re-run summarize_e3.py first: the table above predates the last 45 minutes of the CVaR runs.
+\pending{trained penalty arm across its grid (Results/e3/penalty.jsonl)}
+
+\subsection{E4. Noise and hardware}
+% Results/e4: noisy_sim.jsonl on fake_fez; block 1 on ibm_marrakesh (chosen Dec 8: 0 queued vs 284 on Fez).
+\pending{noisy simulation against hardware, with and without post-selection; leakage out of $\F$}
+
+\section{Discussion}\label{sec:discussion}
+% Points to make:
+% - The gain is real only with the exact tail; plain SAMC ties the best control. Where the information sits
+%   (lowest bins) is the main statistical lesson, and SAMC's per-state visits give it for free.
+% - The transform helps with the complete mixer; with the pipe mixer the concave controls win on the minimum gap.
+% - The planted model: a negative result the mechanism explains (secondary barrier).
+% - The surrogate beats its own target in trained QAOA: why (smoother phase spectrum? fewer distinct
+%   eigenvalue differences?), and what the angle check rules out.
+% - SGLD: shot noise is already a temperature; the course's SG-MCMC lens explains why it equals SPSA here.
+% - Penalty: kappa(rho*) says the penalty arm starts with under 2.5% of its range on the cost.
+% - Limits: sizes to 32 junctions for gaps; no MPS; one hardware block; trainer settings at pilot-grid edges.
+\pending{discussion}
+
+{\small
+\begin{thebibliography}{99}
+\setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
+\bibitem{farhi} E. Farhi, J. Goldstone, S. Gutmann. A quantum approximate optimization algorithm. arXiv:1411.4028, 2014.
+\bibitem{hadfield} S. Hadfield et al. From the quantum approximate optimization algorithm to a quantum alternating
+operator ansatz. \emph{Algorithms} 12(2):34, 2019.
+\bibitem{wangxy} Z. Wang, N. Rubin, J. Dominy, E. Rieffel. XY mixers: analytical and numerical results for the quantum
+alternating operator ansatz. \emph{Phys. Rev. A} 101:012320, 2020.
+\bibitem{dicke} A. B\"artschi, S. Eidenbenz. Deterministic preparation of Dicke states. \emph{FCT 2019}, LNCS 11651,
+2019.
+\bibitem{golden} J. Golden, A. B\"artschi, D. O'Malley, S. Eidenbenz. Threshold-based quantum optimization.
+\emph{IEEE QCE}, 2021. arXiv:2106.13860.
+\bibitem{cvar} P. K. Barkoutsos, G. Nannicini, A. Robert, I. Tavernelli, S. Woerner. Improving variational
+quantum optimization using CVaR. \emph{Quantum} 4:256, 2020.
+\bibitem{lucas} A. Lucas. Ising formulations of many NP problems. \emph{Front. Phys.} 2:5, 2014.
+\bibitem{hen} I. Hen, F. M. Spedalieri. Quantum annealing for constrained optimization. \emph{Phys. Rev.
+Applied} 5:034007, 2016.
+\bibitem{hensarandy} I. Hen, M. S. Sarandy. Driver Hamiltonians for constrained optimization in quantum
+annealing. \emph{Phys. Rev. A} 93:062312, 2016.
+\bibitem{roch} C. Roch, D. Ratke, J. N\"u{\ss}lein, T. Gabor, S. Feld. The effect of penalty factors of
+constrained Hamiltonians on the eigenspectrum in quantum annealing. \emph{ACM Trans. Quantum Comput.} 4:1--18,
+2023.
+\bibitem{ramesh} A. Ramesh, B. Sundar, M. Dupont, D. E. Bernal Neira. Quantum preconditioning for constrained
+optimization problems. Manuscript in preparation, 2026.
+\bibitem{qopt} A. Ramesh. QOpt-Constraint-Handling. Benchmark instances and generators for water-network sensor
+placement, pull requests \#19 and \#20. Software, 2026.
+\bibitem{jorg} T. J\"org, F. Krzakala, J. Kurchan, A. C. Maggs, J. Pujos. Energy gaps in quantum first-order
+mean-field-like transitions. \emph{EPL} 89:40004, 2010.
+\bibitem{seki} Y. Seki, H. Nishimori. Quantum annealing with antiferromagnetic fluctuations. \emph{Phys. Rev. E}
+85:051112, 2012.
+\bibitem{villanueva} A. Villanueva, P. Najafi, H. J. Kappen. Why adiabatic quantum annealing is unlikely to yield
+speed-up. \emph{J. Phys. A}, 2023. arXiv:2212.13649.
+\bibitem{braida} A. Braida et al. Unstructured adiabatic quantum optimization: optimality with limitations.
+\emph{Quantum} 9:1790, 2025.
+\bibitem{berg} B. A. Berg, T. Neuhaus. Multicanonical ensemble: a new approach to simulate first-order phase
+transitions. \emph{Phys. Rev. Lett.} 68:9, 1992.
+\bibitem{wanglandau} F. Wang, D. P. Landau. Efficient, multiple-range random walk algorithm to calculate the density of
+states. \emph{Phys. Rev. Lett.} 86:2050, 2001.
+\bibitem{samc} F. Liang, C. Liu, R. J. Carroll. Stochastic approximation in Monte Carlo computation. \emph{J. Amer.
+Statist. Assoc.} 102:305--320, 2007.
+\bibitem{csgld} W. Deng, G. Lin, F. Liang. A contour stochastic gradient Langevin dynamics algorithm for simulations
+of multi-modal distributions. \emph{NeurIPS}, 2020.
+\bibitem{spall} J. C. Spall. Multivariate stochastic approximation using a simultaneous perturbation gradient
+approximation. \emph{IEEE Trans. Automat. Control} 37:332--341, 1992.
+\bibitem{welling} M. Welling, Y. W. Teh. Bayesian learning via stochastic gradient Langevin dynamics. \emph{ICML}, 2011.
+\bibitem{roy} A. Roy, L. Shen, K. Balasubramanian, S. Ghadimi. Stochastic zeroth-order discretizations of Langevin
+diffusions for Bayesian inference. \emph{Bernoulli} 28(3):1810--1834, 2022.
+\bibitem{powell} M. J. D. Powell. A direct search optimization method that models the objective and constraint
+functions by linear interpolation. In \emph{Advances in Optimization and Numerical Analysis}, 51--67. Kluwer, 1994.
+\bibitem{sack} S. H. Sack, M. Serbyn. Quantum annealing initialization of the quantum approximate optimization
+algorithm. \emph{Quantum} 5:491, 2021.
+\bibitem{tibshirani} R. Tibshirani. Regression shrinkage and selection via the lasso. \emph{J. R. Stat. Soc. B}
+58:267--288, 1996.
+\bibitem{zobrist} A. L. Zobrist. A new hashing method with application for game playing. Technical Report 88,
+Computer Sciences Department, University of Wisconsin, 1970.
+\bibitem{horn} R. A. Horn, C. R. Johnson. \emph{Matrix Analysis}, 2nd ed. Cambridge University Press, 2013.
+\bibitem{speziali} S. Speziali et al. Solving sensor placement problems in real water distribution networks using
+adiabatic quantum computation. \emph{IEEE QCE}, 2021. arXiv:2108.04075.
+\bibitem{wdsrd} Water Distribution System Research Database, University of Kentucky.
+\url{https://uknowledge.uky.edu/wdsrd/}
+\bibitem{gallo} G. Gallo, P. L. Hammer, B. Simeone. Quadratic knapsack problems. \emph{Math. Programming Study}
+12:132--149, 1980.
+\bibitem{qiskit} A. Javadi-Abhari et al. Quantum computing with Qiskit. arXiv:2405.08810, 2024.
+\bibitem{bonet} X. Bonet-Monroig, R. Sagastizabal, M. Singh, T. E. O'Brien. Low-cost error mitigation by symmetry
+verification. \emph{Phys. Rev. A} 98:062339, 2018.
+\bibitem{nation} P. D. Nation, H. Kang, N. Sundaresan, J. M. Gambetta. Scalable mitigation of measurement errors on
+quantum computers. \emph{PRX Quantum} 2:040326, 2021.
+\bibitem{lean4} L. de Moura, S. Ullrich. The Lean 4 theorem prover and programming language. \emph{CADE-28},
+LNCS 12699, 625--635, 2021.
+\bibitem{mathlib} The mathlib Community. The Lean mathematical library. \emph{CPP 2020}, 367--381, 2020.
+\end{thebibliography}
+}
+
+\end{document}
