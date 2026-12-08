@@ -12,6 +12,11 @@ On two qubits (X X + Y Y)/2 = |01><10| + |10><01|, so the mixer H_M = -(1/2) sum
 restricted to F_k is -A, with A the 0/1 adjacency of "move one sensor along a pair of M". The annealing mixer is
 H_M / lambda_M, with lambda_M the largest eigenvalue of A, so its ground energy is -1. On the complete graph A is
 the Johnson graph J(n, k), which is k(n - k)-regular, so lambda_M = k(n - k).
+
+The Johnson graph also factors through F_{k-1}: with L the 0/1 incidence "y is x minus one sensor" (F_{k-1} by
+F_k), (L^T L)[x, x'] counts the (k-1)-sets inside both, which is k on the diagonal, 1 for neighbours and 0
+otherwise. So A = L^T L - k I, and ``johnson_hamiltonian`` applies it with 2 k |F_k| nonzeros instead of the
+k (n - k) |F_k| of the stored adjacency (8.6e7 at n = 30, k = 6).
 """
 
 from __future__ import annotations
@@ -267,3 +272,45 @@ class XYMixer:
         if lam <= 0:
             raise ValueError("the mixer has no moves on this space")
         return (-1.0 / lam) * A
+
+
+# ------------------------------------------------------------------ the complete mixer, factored
+@nb.njit(cache=True, parallel=True)
+def _drop_ranks(combos, B):
+    """out[r, a] = colex rank in F_{k-1} of state r with its a-th sensor removed."""
+    N, k = combos.shape
+    out = np.empty((N, k), dtype=np.int64)
+    for r in nb.prange(N):
+        c = combos[r]
+        for a in range(k):
+            s = 0
+            for t in range(k):
+                if t < a:
+                    s += B[c[t], t + 1]
+                elif t > a:
+                    s += B[c[t], t]
+            out[r, a] = s
+    return out
+
+
+def johnson_hamiltonian(space: FeasibleSpace) -> LinearOperator:
+    """The normalized complete-graph mixer -A / (k (n - k)) on F_k, applied as -(L^T L - k I) / (k (n - k)).
+
+    Equal to ``XYMixer(space, complete_pairs(n)).hamiltonian()`` (up to the Lanczos error in its lambda_M), in
+    O(k |F_k|) memory and time per product."""
+    n, k = space.n, space.k
+    if k == 0 or k == n:
+        raise ValueError("the mixer has no moves on this space")
+    idx = _drop_ranks(space.combos, space.binomials)
+    lower = comb(n, k - 1)
+    itype = np.int32 if max(lower, idx.size) < np.iinfo(np.int32).max else np.int64
+    Lt = sp.csr_matrix((np.ones(idx.size), idx.ravel().astype(itype),
+                        np.arange(0, idx.size + 1, k, dtype=itype)), shape=(space.size, lower))
+    L = Lt.T.tocsr()
+    scale = -1.0 / (k * (n - k))
+
+    def matvec(v):
+        v = np.ravel(v)
+        return scale * (Lt @ (L @ v) - k * v)
+
+    return LinearOperator((space.size, space.size), matvec=matvec, rmatvec=matvec, dtype=float)

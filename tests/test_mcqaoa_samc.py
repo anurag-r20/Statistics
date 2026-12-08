@@ -219,49 +219,112 @@ def placements_at_or_below(inst, level: float) -> set[tuple[int, ...]]:
     return out
 
 
-def test__samc_feasible__given_census_level__records_every_placement_at_or_below_it() -> None:
-    """The census of E2's exact tail: the six cheapest placements, found by the chain with their exact costs."""
+def lowest_placements(inst, count: int) -> tuple[set[tuple[int, ...]], float]:
+    """Pseudo-oracle: the ``count`` cheapest placements and the next cost, by brute force over combinations."""
+    rows = []
+    for occupied in combinations(range(inst.n), inst.k):
+        x = np.zeros(inst.n, dtype=np.int8)
+        x[list(occupied)] = 1
+        rows.append((cost(inst, x), occupied))
+    rows.sort()
+    return {occ for _, occ in rows[:count]}, rows[count][0]
+
+
+def entries_per_state(x0, samples) -> dict[tuple[int, ...], int]:
+    """Oracle for the archive's counts: the times the chain entered each state, from its full path (thin = 1)."""
+    path = [tuple(sorted(int(i) for i in x0))] + [tuple(int(i) for i in s) for s in samples]
+    out: dict[tuple[int, ...], int] = {}
+    for t, state in enumerate(path):
+        if t == 0 or state != path[t - 1]:
+            out[state] = out.get(state, 0) + 1
+    return out
+
+
+def as_set(states) -> set[tuple[int, ...]]:
+    return {tuple(int(i) for i in s) for s in states}
+
+
+def test__samc_feasible__given_archive_level__archives_every_placement_at_or_below_it() -> None:
+    """The census of E2's first exact tail: the six cheapest placements, found by the chain with exact costs."""
     # ARRANGE
     inst, E, levels = small_problem(2)
     level = float(np.sort(E)[5])
     expected = placements_at_or_below(inst, level)
 
     # ACT
-    r = samc_feasible(inst, levels, N_ITERS, seed=2, census_level=level)
+    r = samc_feasible(inst, levels, N_ITERS, seed=2, archive_size=1000, archive_level=level)
 
     # ASSERT
-    assert {tuple(int(i) for i in s) for s in r.census_states} == expected
-    for s, c in zip(r.census_states, r.census_costs):
+    assert as_set(r.archive_states) == expected
+    for s, c in zip(r.archive_states, r.archive_costs):
         x = np.zeros(inst.n, dtype=np.int8)
         x[s] = 1
         assert c == pytest.approx(cost(inst, x))
-    assert r.census_complete
+    assert r.archive_complete
 
 
-def test__samc_feasible__given_census__leaves_the_chain_unchanged() -> None:
-    """Recording draws no random numbers, so the weights match the run without a census exactly."""
+def test__samc_feasible__given_archive_size__keeps_the_lowest_placements_sorted_by_cost() -> None:
+    """The tail archive: with no level, the K cheapest distinct placements, and the (K + 1)-th cost as cutoff."""
+    # ARRANGE
+    inst, E, levels = small_problem(2)
+    expected, next_cost = lowest_placements(inst, 10)
+
+    # ACT
+    r = samc_feasible(inst, levels, N_ITERS, seed=2, archive_size=10)
+
+    # ASSERT
+    assert len(r.archive_states) == 10
+    assert as_set(r.archive_states) == expected
+    assert np.all(np.diff(r.archive_costs) >= 0)
+    assert r.archive_costs == pytest.approx(np.sort(E)[:10])
+    assert r.archive_cutoff == pytest.approx(next_cost)
+    assert not r.archive_complete
+
+
+def test__samc_feasible__given_archive__leaves_the_chain_unchanged() -> None:
+    """Archiving draws no random numbers, so the weights match the run without an archive exactly."""
     # ARRANGE
     inst, E, levels = small_problem(4)
 
     # ACT
     a = samc_feasible(inst, levels, 50_000, seed=3)
-    b = samc_feasible(inst, levels, 50_000, seed=3, census_level=float(np.median(E)))
+    b = samc_feasible(inst, levels, 50_000, seed=3, archive_size=20)
+    c = samc_feasible(inst, levels, 50_000, seed=3, archive_size=1000, archive_level=float(np.median(E)))
 
     # ASSERT
     assert np.array_equal(a.theta, b.theta)
-    assert len(b.census_states) > 0
+    assert np.array_equal(a.theta, c.theta)
+    assert len(b.archive_states) == 20 and len(c.archive_states) > 0
 
 
-def test__samc_feasible__given_full_census_buffer__reports_an_incomplete_census() -> None:
+def test__samc_feasible__given_archive__counts_the_entries_into_each_state() -> None:
     # ARRANGE
     inst, E, levels = small_problem(4)
+    x0 = [0, 1, 2, 3]
 
     # ACT
-    r = samc_feasible(inst, levels, 50_000, seed=3, census_level=float(E.max()), census_cap=3)
+    r = samc_feasible(inst, levels, 20_000, seed=5, x0=x0, thin=1, archive_size=E.size)
+    expected = entries_per_state(x0, r.samples)
 
     # ASSERT
-    assert not r.census_complete
-    assert len(r.census_states) <= 3
+    assert as_set(r.archive_states) == set(expected)
+    for s, n in zip(r.archive_states, r.archive_counts):
+        assert n == expected[tuple(int(i) for i in s)]
+    assert r.archive_complete
+
+
+def test__samc_feasible__given_archive_too_small_for_its_level__reports_the_lowest_dropped_cost() -> None:
+    # ARRANGE
+    inst, E, levels = small_problem(4)
+    expected, next_cost = lowest_placements(inst, 3)
+
+    # ACT
+    r = samc_feasible(inst, levels, N_ITERS, seed=3, archive_size=3, archive_level=float(E.max()))
+
+    # ASSERT
+    assert as_set(r.archive_states) == expected
+    assert r.archive_cutoff == pytest.approx(next_cost)
+    assert not r.archive_complete
 
 
 def test__flatness__given_converged_run__is_close_to_one() -> None:
@@ -281,9 +344,9 @@ def test__flatness__given_converged_run__is_close_to_one() -> None:
     ({"x0": [0, 1]}, "distinct"),
     ({"x0": [0, 0, 1, 2]}, "distinct"),
     ({"desired": [1.0, 2.0]}, "desired"),
-    ({"census_cap": -1}, "census_cap"),
+    ({"archive_size": -1}, "archive_size"),
 ], ids=["decreasing-levels", "eta-too-small", "x0-wrong-size", "x0-repeated", "desired-wrong-size",
-        "negative-census-cap"])
+        "negative-archive-size"])
 def test__samc_feasible__given_invalid_arguments__raises_value_error(kwargs: dict, match: str) -> None:
     # ARRANGE
     inst, _, levels = small_problem(0)

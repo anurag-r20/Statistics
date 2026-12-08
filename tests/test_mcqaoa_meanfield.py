@@ -210,30 +210,66 @@ def test__sinh_over_u__given_positive_u__is_strictly_increasing_and_above_one() 
     assert np.all(np.diff(r) > 0) and np.all(r > 1)
 
 
-@pytest.mark.parametrize("s", [0.1, 0.3, MF.s_star(1.0)])
-def test__semiclassical_energy__given_s_at_most_s_star__increases_with_m(s: float) -> None:
+@pytest.mark.parametrize("w", [1.0, 2.0], ids=["w=1", "w=2"])
+@pytest.mark.parametrize("fraction", [0.25, 0.75, 1.0])
+def test__semiclassical_energy__given_s_at_most_s_star__increases_with_m(fraction: float, w: float) -> None:
     """T6, global form: for s <= s* the minimum stays at m = 0 (on the low-energy side m > 0)."""
     # ARRANGE
     m = np.linspace(0.0, 0.999, 5000)
+    s = fraction * MF.s_star(w)
 
     # ACT
-    e = MF.semiclassical_energy(m, s)
+    e = MF.semiclassical_energy(m, s, w)
 
     # ASSERT
     assert np.all(np.diff(e) > -1e-15)
 
 
-@pytest.mark.parametrize("s", [0.45, 0.6, 0.8])
-def test__predicted_magnetization__given_s_above_s_star__is_the_minimizer_of_the_energy(s: float) -> None:
+@pytest.mark.parametrize("w", [1.0, 2.0], ids=["w=1", "w=2"])
+@pytest.mark.parametrize("step", [0.05, 0.2, 0.4])
+def test__predicted_magnetization__given_s_above_s_star__is_the_minimizer_of_the_energy(step: float, w: float) -> None:
     """T6, global form: above s* the unique minimizer is m* = tanh u*, sinh u*/u* = s w/((1 - s) ln 2)."""
     # ARRANGE
     m = np.linspace(0.0, 0.9999, 200001)
+    s = MF.s_star(w) + step
 
     # ACT
-    m_star = MF.predicted_magnetization(s)
+    m_star = MF.predicted_magnetization(s, w)
 
     # ASSERT
-    assert m[np.argmin(MF.semiclassical_energy(m, s))] == pytest.approx(m_star, abs=1e-4)
+    assert m[np.argmin(MF.semiclassical_energy(m, s, w))] == pytest.approx(m_star, abs=1e-4)
+
+
+@pytest.mark.parametrize("w", [1.0, 2.0], ids=["w=1", "w=2"])
+@pytest.mark.parametrize("eps", [1e-6, 1e-5])
+def test__predicted_magnetization__given_s_just_above_s_star__grows_as_the_t6_coefficients_predict(eps: float,
+                                                                                                   w: float) -> None:
+    """T6, local and global forms agree. Hand oracle from the local expansion a(s) m^2 + b m^4 with
+    a = (1 - s/s*)/2 and b = s* w/(24 ln 2): the minimizer has m^2 = -a/(2b) = 6 ln 2 (s - s*)/(s*^2 w), so the
+    exact m* = tanh u* from the global form leaves 0 continuously, as sqrt(s - s*), with this constant."""
+    # ARRANGE
+    ss = MF.s_star(w)
+    expected = 6 * np.log(2) / (ss**2 * w)
+
+    # ACT
+    m = MF.predicted_magnetization(ss + eps, w)
+
+    # ASSERT
+    assert m**2 / eps == pytest.approx(expected, rel=1e-3)
+
+
+def test__minimum_gap__given_pspin_alpha_one__moves_to_s_star_as_n_grows() -> None:
+    """T6 against the exact quantum model: the minimum gap of f_1 sits just above s* = 0.409 and closes in on it as
+    N grows (E1: 0.4166 at N = 32, 0.4099 at N = 4096)."""
+    # ARRANGE
+    sizes = (64, 256, 1024)
+
+    # ACT
+    off = [MF.minimum_gap(m, MF.transformed(m, 1.0)).s - MF.s_star(1.0) for m in (MF.pspin(N, 3) for N in sizes)]
+
+    # ASSERT
+    assert all(d > 0 for d in off) and off[0] > off[1] > off[2]
+    assert off[2] < 2e-3
 
 
 def test__ground_coordinate__given_large_pspin__approaches_the_predicted_magnetization() -> None:
@@ -293,6 +329,42 @@ def test__classical_path__given_planted_half_budget__is_continuous_for_the_stand
 
     # ASSERT
     assert not std.first_order and one.first_order
+
+
+@pytest.mark.parametrize("k_div", [4, 2], ids=["k=n/4", "k=n/2"])
+@pytest.mark.parametrize("alpha", [0.5, 0.3])
+def test__classical_path__given_planted_and_alpha_below_one__jumps_after_the_typical_point_turns_unstable(
+        k_div: int, alpha: float) -> None:
+    """Characterization of E1's secondary barrier (Section 2.3). The cusp makes the typical overlap unstable at
+    every s > 0, so the local rule calls these rows continuous. But the minimizer only moves part of the way: it
+    leaves the typical overlap at once and later jumps across a barrier to the planted state, and the quantum gap
+    closes exponentially (E1). The global criterion sees the jump; the local rule does not."""
+    # ARRANGE
+    L = MF.planted_landscape(1024, 1024 // k_div, 3, alpha)
+
+    # ACT
+    rule = MF.design_rule(L)
+    path = MF.classical_path(L, n_s=801, n_x=8001)
+
+    # ASSERT
+    j = int(np.argmax(np.abs(np.diff(path.x_star))))
+    assert rule.continuous and rule.s_loc == 0.0
+    assert path.x_star[np.searchsorted(path.s, 0.05)] > L.x0 + 0.005  # moved off the typical overlap at once
+    assert path.first_order and path.s_jump > 0.5
+    assert path.x_star[j] > L.x0 + 0.25 and path.x_star[j + 1] == pytest.approx(1.0)  # from far along, to the planted state
+
+
+@pytest.mark.parametrize("k_div", [4, 2], ids=["k=n/4", "k=n/2"])
+def test__classical_path__given_planted__lowers_the_barrier_as_alpha_falls_without_removing_it(k_div: int) -> None:
+    """Characterization (E1): barrier(alpha = 0.3) < barrier(0.5) < barrier(1), all positive."""
+    # ARRANGE
+    landscapes = [MF.planted_landscape(1024, 1024 // k_div, 3, a) for a in (1.0, 0.5, 0.3)]
+
+    # ACT
+    barriers = [MF.classical_path(L, n_s=801, n_x=8001).barrier for L in landscapes]
+
+    # ASSERT
+    assert barriers[0] > barriers[1] > barriers[2] > 0
 
 
 @pytest.mark.parametrize("bad", [(1, 3), (5, 3)], ids=["N=1", "k>n/2"])

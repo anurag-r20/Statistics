@@ -1,5 +1,6 @@
 """Summary of E2 (Results/e2/gaps.jsonl and samc.jsonl): how much of the exact-DOS gap gain survives binning, SAMC
-and truncation. Writes Results/e2/summary.md and Results/e2/per_instance.csv.
+and truncation, and the tail archive on the gate's instances and on the held-out ones (Results/e2/heldout/).
+Writes Results/e2/summary.md and Results/e2/per_instance.csv.
 
     .venv/bin/python Project/Scripts/summarize_e2.py
 """
@@ -40,9 +41,10 @@ def label(r) -> str:
     if fam == "trunc":
         return f"trunc-{r['rule']} d={int(r['d'])} {t}"
     if fam == "tail":
-        return f"tail{int(r['b'])} {t}"
+        return f"tailK{int(r['K'])} {t}" if pd.notna(r.get("K")) else f"tail{int(r['b'])} {t}"
     if fam == "tail-samc":
-        return f"samc{int(np.log10(r['budget']))}-tail{int(r['b'])} {t}"
+        size = f"tailK{int(r['K'])}" if pd.notna(r.get("K")) else f"tail{int(r['b'])}"
+        return f"samc{int(np.log10(r['budget']))}-{size} {t}"
     return f"trunc-samc-{r['rule']} d={int(r['d'])} {t}"
 
 
@@ -108,6 +110,68 @@ def fmt_ratio(d: dict) -> str:
             f"above 1 on {d['wins']}/{d['n']}{p})")
 
 
+TAILK_ROWS = [(f"{v} a=1 / exact a=1", f"{v} a=1", "exact a=1") for v in
+              ("tailK100", "tailK200", "samc7-tailK100", "samc7-tailK200")]
+TAILK_ROWS += [(f"samc7-tailK{K} a=1 / {den}", f"samc7-tailK{K} a=1", den) for K in (100, 200)
+               for den in ("std", "best control")]
+
+
+def archive_lines(archive: pd.DataFrame) -> list[str]:
+    """The tail archive's checks: is the archive exactly the K lowest states (the chain visited every state below
+    its cutoff), does it hold every state below its top, and how often the chain entered each archived state."""
+    if not len(archive):
+        return []
+    out = ["Tail archive (stage 2 of the B = 1e7 runs; K fixed in advance):", "",
+           "| K | runs | equals the exact K lowest | holds every state below its top | median / min tail size | "
+           "min entries per state (worst run) | max share entered once | chain matches the plain run |",
+           "|---|---|---|---|---|---|---|---|"]
+    for K, x in archive.groupby("tail_states"):
+        out.append(f"| {int(K)} | {len(x)} | {x.same_as_oracle.mean():.0%} | {x.tail_exact.mean():.0%} | "
+                   f"{x['tail'].median():.0f} / {x['tail'].min():.0f} | {x.min_entries.min():.0f} | "
+                   f"{x.singleton_share.max():.2f} | {x.chain_matches_plain.mean():.0%} |")
+    return out + [""]
+
+
+def heldout_lines() -> list[str]:
+    """The held-out instances (above the gate's 5e5 states, never used to choose a setting): per instance and
+    mixer, each estimate's minimum, interior and final gap against the exact transform's."""
+    d = RESULTS / "heldout"
+    if not (d / "gaps.jsonl").exists():
+        return []
+    g, s = pd.read_json(d / "gaps.jsonl", lines=True), pd.read_json(d / "samc.jsonl", lines=True)
+    g["gap_in"] = [interior_minimum(x) for x in g["grid_gaps"]]
+    out = ["## Held-out instances (593,775 states; not used to choose TAIL_BINS or K)", ""]
+    plain = s[s.tail_states.isna() & (s.hidden == 0)] if "tail_states" in s else s[s.hidden == 0]
+    if len(plain):
+        out += [f"Plain SAMC (B = 1e7, {len(plain)} runs): found the optimum in {plain.found_lowest.mean():.0%}; "
+                f"Monte Carlo error in v median {plain.v_err_mc.median():.4f}, total {plain.v_err_total.median():.4f}.",
+                ""]
+    out += archive_lines(s[s.tail_states.notna()] if "tail_states" in s else s.iloc[:0])
+    variants = ["std", "best control", "binned a=1", "samc7 a=1", "tail5 a=1", "tailK100 a=1", "tailK200 a=1",
+                "samc7-tailK100 a=1", "samc7-tailK200 a=1"]
+    for value, title in (("gap", "minimum gap"), ("gap_in", "interior minimum"), ("final_gap", "final gap")):
+        t = per_instance(g, value)
+        cols = [v for v in variants if v in t]
+        out += [f"Ratio to exact a=1, {title} (SAMC: median over seeds):", "",
+                "| instance | mixer | exact a=1 | " + " | ".join(cols) + " |", "|---" * (len(cols) + 3) + "|"]
+        for _, r in t.sort_values(["name", "mixer"]).iterrows():
+            short = r["name"].replace("synthetic_wdn_", "syn_")
+            ex = r.get("exact a=1", np.nan)
+            out.append(f"| {short} ({r.regime}) | {r.mixer} | {ex:.3e} | " +
+                       " | ".join("-" if pd.isna(r[c]) or pd.isna(ex) else f"{r[c] / ex:.2f}" for c in cols) + " |")
+        out.append("")
+    sm = g[g.family == "tail-samc"].merge(g[(g.family == "exact") & (g["transform"] == "a=1")][
+        ["name", "mixer", "gap"]].rename(columns={"gap": "exact_gap"}), on=["name", "mixer"])
+    if len(sm):
+        sm["ratio"] = sm.gap / sm.exact_gap
+        out += ["Seed spread of SAMC with the tail archive (ratio to exact a=1, minimum gap):", ""]
+        for (name, mixer, K), x in sm.groupby(["name", "mixer", "K"]):
+            out.append(f"* {name.replace('synthetic_wdn_', 'syn_')}, {mixer}, K = {int(K)}: "
+                       f"{x.ratio.min():.3f} to {x.ratio.max():.3f} over {len(x)} seeds")
+        out.append("")
+    return out
+
+
 def summarize() -> str:
     g, s = load("gaps.jsonl"), load("samc.jsonl")
     g["gap_in"] = [interior_minimum(x) for x in g.get("grid_gaps", pd.Series([None] * len(g)))]
@@ -118,7 +182,9 @@ def summarize() -> str:
     t_fin = per_instance(g, "final_gap")
     lines = ["# E2: how much of the exact-DOS gap gain survives binning, SAMC and truncation", ""]
     census = s[s.census_bins.notna()] if "census_bins" in s else s.iloc[:0]
+    archive = s[s.tail_states.notna()] if "tail_states" in s else s.iloc[:0]
     s = s[s.census_bins.isna()] if "census_bins" in s else s
+    s = s[s.tail_states.isna()] if "tail_states" in s else s
 
     # SAMC accuracy
     lines += ["## SAMC estimates (two stages, 100 bins, no knowledge of the optimum)", "",
@@ -135,6 +201,7 @@ def summarize() -> str:
                   f"complete in {census.census_complete.mean():.0%} of {len(census)} runs "
                   f"({census.census.median():.0f} states median, {census.census.max():.0f} max); the chain "
                   f"matches the run without a census in {census.chain_matches_plain.mean():.0%}.", ""]
+    lines += archive_lines(archive)
 
     # the gate
     split = disconnected_pipe_graphs(g)
@@ -162,6 +229,7 @@ def summarize() -> str:
                 ("samc7-tail5 a=1 / exact a=1 (SAMC with a census)", "samc7-tail5 a=1", "exact a=1"),
                 ("samc7-tail5 a=1 / standard", "samc7-tail5 a=1", "std"),
                 ("samc7-tail5 a=1 / best control", "samc7-tail5 a=1", "best control")]
+        rows += TAILK_ROWS
         rows += [(f"trunc-linear d={d} / exact a=1", f"trunc-linear d={d} a=1", "exact a=1") for d in (10, 100, 1000)]
         rows += [(f"trunc-linear d={d} / best control", f"trunc-linear d={d} a=1", "best control")
                  for d in (10, 100, 1000)]
@@ -176,7 +244,8 @@ def summarize() -> str:
         lines += [f"Interior minimum (smallest strict local minimum of the 41-point profile; instances where both "
                   f"variants have one) and final gap f_(2) - f_(1), {mixer} mixer:", "",
                   "| ratio | interior minimum | final gap |", "|---|---|---|"]
-        for name, num, den in rows[:10] + [r for r in rows if r[0].startswith("trunc-linear") and "/ exact" in r[0]]:
+        for name, num, den in rows[:10] + TAILK_ROWS[:4] + [r for r in rows if r[0].startswith("trunc-linear")
+                                                             and "/ exact" in r[0]]:
             lines.append(f"| {name} | {fmt_ratio(ratio_table(m_in, num, den))} | "
                          f"{fmt_ratio(ratio_table(m_fin, num, den))} |")
         lines.append("")
@@ -186,7 +255,7 @@ def summarize() -> str:
                          f"samc7-tail5 / standard {fmt_ratio(ratio_table(x, 'samc7-tail5 a=1', 'std'))}")
         lines.append("")
         cols = [c for c in ("std", "best control", "exact a=1", "binned a=1", "samc7 a=1", "tail5 a=1",
-                            "samc7-tail5 a=1", "trunc-linear d=10 a=1",
+                            "samc7-tail5 a=1", "samc7-tailK100 a=1", "samc7-tailK200 a=1", "trunc-linear d=10 a=1",
                             "trunc-linear d=100 a=1", "trunc-linear d=1000 a=1", "trunc-flat d=10 a=1") if c in m]
         lines += [f"Per instance ({mixer} mixer), minimum gap:", "",
                   "| instance | n | k | states | " + " | ".join(cols) + " |", "|---" * (len(cols) + 4) + "|"]
@@ -203,7 +272,8 @@ def summarize() -> str:
               "share with no interior local minimum |", "|---|---|---|---|---|"]
     gg = g[g.gap.notna()].copy()
     gg["variant"] = [label(r) for _, r in gg.iterrows()]
-    for v in ("std", "exact a=1", "binned a=1", "samc7 a=1", "tail5 a=1", "samc7-tail5 a=1", "trunc-linear d=10 a=1",
+    for v in ("std", "exact a=1", "binned a=1", "samc7 a=1", "tail5 a=1", "samc7-tail5 a=1", "samc7-tailK100 a=1",
+              "samc7-tailK200 a=1", "trunc-linear d=10 a=1",
               "trunc-linear d=100 a=1", "trunc-linear d=1000 a=1"):
         for mixer, x in gg[gg.variant == v].groupby("mixer"):
             lines.append(f"| {v} | {mixer} | {x.s.median():.3f} | {np.mean(x.s > 0.9):.0%} | "
@@ -218,7 +288,7 @@ def summarize() -> str:
                   f"|gap(estimate) - gap(exact)| <= 2 ||f-hat - f||_inf holds on {np.mean(dev <= bound + 1e-12):.1%} "
                   f"of {len(est)} binned, SAMC and exact-tail searches (alpha = 1); the median deviation is "
                   f"{np.median(dev / bound):.1%} of the bound.", ""]
-    _ = ex
+    lines += heldout_lines()
     return "\n".join(lines)
 
 

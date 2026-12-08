@@ -1,4 +1,4 @@
-"""Build the SECQUOIA deck on the STAT 546 project proposal (Project/Proposal, revision of December 6, 2026).
+"""Build the SECQUOIA deck on the STAT 546 project proposal (Project/Proposal, revision of December 7, 2026).
 
     .venv/bin/python Project/Slides/make_proposal_figures.py                              # figures
     ~/miniconda3/envs/pptx-tools/bin/python Project/Slides/build_proposal_deck.py          # source deck + manifest
@@ -28,8 +28,8 @@ from secquoia_deck import Deck, card, text  # noqa: E402
 FIG = HERE / "figures"
 OUT = HERE / "source" / "STAT546_Proposal_Deck.pptx"  # python-pptx source; deliver.ps1 saves the delivery copy
 TITLE = "Multicanonical QAOA for sensor placement in water networks"
-DATE = "December 6, 2026"
-SRC = "Source: Project/Proposal/STAT546_Project_Proposal.tex (revision of December 6, 2026)"
+DATE = "December 7, 2026"
+SRC = "Source: Project/Proposal/STAT546_Project_Proposal.tex (revision of December 7, 2026)"
 
 d = Deck(DECK / "assets" / "SECQUOIA_Template.potx", footer="Multicanonical QAOA · STAT 546 project proposal",
          date=DATE, document_title=TITLE, keep_components=False)  # fmt: skip
@@ -374,7 +374,7 @@ spaced(text(sp, 6.98, 3.85, 5.7, 2.35,
             "The share of the scaled range left to the cost; κ = 1 for the XY arms\n"
             "Above ρ*, the minimum gap is at most κ times the standard arm's final gap\n"
             "Measured at ρ*: median κ = 0.007 (real), 0.024 (synthetic)\n"
-            "Grid: ρ/ρ* = 0.5 to 8 and ρ_det if ρ* > 0; ρ/ρ_det = 0 to 1 if ρ* ≤ 0",
+            "Grid: ρ/ρ* = 0 to 8 and ρ_det if ρ* > 0; ρ/ρ_det = 0 to 1 if ρ* ≤ 0",
             size=1400), 6).name = "Squeeze body"  # fmt: skip
 d.set_notes(sp, [
     SRC + ", Section 2.9. The penalty arm starts in |+⟩ⁿ with the transverse-field mixer, so it moves through all 2ⁿ "
@@ -443,8 +443,8 @@ for k, (head, lines) in enumerate([
                            "Ring mixer and pipe-only phase layer, 30 to 100 qubits",
                            "Penalty arm: a stretch goal, since long-range gates are the hard case",
                            "Kept only if stable across bond dimension 32, 64, 128 and equal to SV where both run"]),
-    ("Hardware: noise", ["IBM Open Plan, 10 minutes", "Small networks, depth 1 and 2",
-                         "Block 1 (60 circuits) is the core; blocks 2 and 3 are a stretch goal",
+    ("Hardware: noise", ["IBM Open Plan, 10 minutes", "Networks of 10 and 12 junctions, depth 1 and 2",
+                         "Block 1 (100 circuits) is the core; blocks 2 and 3 are a stretch goal",
                          "Tests noise and leakage, not the gap"]),
 ]):
     panel(s13, 0.40 + k * 4.25, 1.95, 4.03, 4.30, head, lines, size=1400, name=f"Back end {k + 1}")
@@ -458,24 +458,29 @@ d.set_placeholder(ph, "Title", "The hardware runs are a blocked experiment, and 
 d.set_placeholder(ph, "References", ["Bonet-Monroig et al. (2018), PRA 98, 062339 · Nation et al. (2021), PRX "
                                      "Quantum 2, 040326"])  # fmt: skip
 panel(s14, 0.40, 1.95, 6.17, 4.30, "Design",
-      ["Six networks of 8 to 12 junctions, k = 2 or 3",
+      ["Ten networks of 10 and 12 junctions, k = 2 or 3: six binding, four slack, reported apart",
        "Core arms: standard cost, log-rank surrogate, square-root control",
        "Added arms: CVaR training, and the penalty at its best ρ",
        "Depth 1 and 2, arms in random order, 4000 shots",
-       "Block 1: 6 × 5 × 2 = 60 circuits, the core result; blocks 2 and 3 (180 in all) are a stretch goal"],
+       "Block 1: 10 × 5 × 2 = 100 circuits, the core result; blocks 2 and 3 are a stretch goal"],
       size=1500, name="Design")  # fmt: skip
 panel(s14, 6.76, 1.95, 6.17, 4.30, "Measures",
       ["Probability of the optimum and approximation ratio",
        "Feasible fraction; keep only shots with |x| = k",
        "Readout errors mitigated with M3",
        "Same circuits on noisy SV: where they agree, simulation carries larger sizes",
-       "If 180 circuits do not fit, the added arms run at depth 1 (144)"], size=1500, name="Measures")  # fmt: skip
+       "If 100 do not fit, slack instances go first: the 6 binding keep every arm (60)"], size=1500, name="Measures")  # fmt: skip
 d.set_notes(s14, [
     SRC + ", experiment E4. Low-depth circuits test samples under noise, not the adiabatic gap.",
     "Blocks 2 and 3 repeat block 1 on later calibrations to block drift. They are stretch goals because Open Plan queue "
     "times are outside the plan's control; block 1 on its own is a complete randomized comparison.",
+    "Instances (December 7): six binding (rho* > 0), two synthetic 10-junction networks with k = 2 and four 12-junction "
+    "ones from the same generator (k = 2 and 3), and four slack (rho* < 0), three 10-junction synthetic networks and "
+    "Fourteen Pipe. The generator's larger budget is the unconstrained optimum's sensor count, so it is slack by "
+    "construction and the penalty arm's best rho there is 0. The binding 14-junction Nineteen Pipe instances were "
+    "dropped at the December 7 gate (443 to 648 two-qubit gates on Fez, 26 to 34% of shots left in F_k).",
     "The first job measures QPU time per circuit, and the rest of the 10 minutes is allocated from it. The penalty "
-    "arm's swap-network phase layer has 3n(n − 1)/2 two-qubit gates (84 to 198 at 8 to 12 junctions); it runs only "
+    "arm's swap-network phase layer has 3n(n − 1)/2 two-qubit gates (135 to 198 at 10 to 12 junctions); it runs only "
     "at depths where its noisy-simulation probability of the optimum beats uniform sampling of Fₖ.",
 ])  # fmt: skip
 
@@ -575,9 +580,9 @@ d.set_notes(s21, "Review by Gemini Antigravity, December 4; each point was check
 s22 = d.table(
     "The experiments vary seven factors",
     [["Factor", "Levels"],
-     ["Instances", "SV: real and synthetic (penalty arm to 24 qubits); MPS: 30 to 100 junctions; hardware: 8 to 12"],
+     ["Instances", "SV: real and synthetic (penalty arm to 24 qubits); MPS: 30 to 100 junctions; hardware: 10 to 12, binding and slack"],
      ["Mixer", "XY on the complete graph, pipe graph or ring; transverse field for the penalty arm"],
-     ["Cost", "Identity; fα (α = 1, 0.5, 0.3); concave controls; linear rank; threshold; penalty, ρ/ρ* 0.5 to 8 or ρ/ρ_det 0 to 1"],
+     ["Cost", "Identity; fα (α = 1, 0.5, 0.3); concave controls; linear rank; threshold; penalty, ρ/ρ* 0 to 8 or ρ/ρ_det 0 to 1"],
      ["Density of states", "Exact; SAMC with budget B; SAMC truncated at E_c, linear or flat fill"],
      ["Phase layer", "Exact f(H_C); pipe-only, all-pairs or Lasso surrogate"],
      ["Trainer and loss", "SPSA; SGLD with SPSA gradients; COBYLA (reference); the mean or CVaR at η = 0.1, 0.25"],

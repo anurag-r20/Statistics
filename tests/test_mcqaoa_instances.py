@@ -141,12 +141,14 @@ def test__adjacency__given_hand_instance__lists_each_pipe_in_both_directions(tmp
 # ---------------------------------------------------------------- the project data
 
 
-def test__instance_paths__given_project_data__finds_90_real_and_100_synthetic_sorted_by_size(project_data: Path) -> None:
+def test__instance_paths__given_project_data__finds_90_real_and_104_synthetic_sorted_by_size(project_data: Path) -> None:
+    """100 synthetic instances exported from QOpt-Constraint-Handling plus 4 binding 12-junction instances made with
+    the same generator for E4 (Project/Data/README.md)."""
     # ACT
     real, synthetic = instance_paths("real", project_data), instance_paths("synthetic", project_data)
 
     # ASSERT
-    assert (len(real), len(synthetic)) == (90, 100)
+    assert (len(real), len(synthetic)) == (90, 104)
     sizes = [load_instance(p).n for p in real]
     assert sizes == sorted(sizes)
 

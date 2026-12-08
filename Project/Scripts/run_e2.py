@@ -3,8 +3,14 @@ truncation experiment (proposal Section 3, E2; the decision gate of December 6).
 
     .venv/bin/python Project/Scripts/run_e2.py samc --workers 10                  # SAMC estimates and their errors
     .venv/bin/python Project/Scripts/run_e2.py census --workers 4                 # SAMC with the lowest-bin census
+    .venv/bin/python Project/Scripts/run_e2.py archive --workers 10               # SAMC with the K-state tail archive
     .venv/bin/python Project/Scripts/run_e2.py gaps --workers 8 --stage core      # the gate's comparisons
+    .venv/bin/python Project/Scripts/run_e2.py gaps --workers 8 --stage tailK     # the tail archive's searches
     .venv/bin/python Project/Scripts/run_e2.py gaps --workers 8 --stage extended  # alpha < 1, controls, budgets
+
+``--heldout`` runs any phase on the held-out instances instead (HELDOUT: the two n = 30, k = 6 synthetic
+networks, 593,775 states each, above the gate's 5e5 limit and not used to choose any setting) and writes to
+Results/e2/heldout/.
 
 Instances: the synthetic networks of 10 to 30 junctions at the binding (smaller) budget, and every real network
 instance, with at most 5e5 feasible states (sparse matrices). Mixers: the complete graph and the pipe graph.
@@ -17,9 +23,15 @@ Variants (the transform is f_alpha with alpha = 1 unless stated):
 * ``trunc``: exact counts in 100 bins over the states at or above E_c, the (d + 1)-th lowest cost, with the best d
   states hidden and filled by the linear rule (the gap) or the flat rule (the gap above the band of tied states);
 * ``trunc-samc``: the same with SAMC run under the floor E_c;
-* ``tail`` and ``tail-samc``: the binned and SAMC estimates with an exact tail, the costs of every state in the
-  lowest TAIL_BINS bins (exact counts; the SAMC census of the distinct states its chain visited there), which
-  restores the per-state ranks at the bottom of the spectrum that binning removes.
+* ``tail`` and ``tail-samc``: the binned and SAMC estimates with an exact tail, which restores the per-state ranks
+  at the bottom of the spectrum that binning removes. Two versions: ``b`` = TAIL_BINS, every state in the lowest
+  5 bins (the gate's census, its width chosen on these instances), and ``K`` in TAIL_STATES, the K lowest distinct
+  states (the tail archive, K fixed in advance; the estimator from E3 on). The ``tail`` family has exact counts,
+  the oracle limit; ``tail-samc`` has the states the SAMC chain visited.
+
+The complete mixer is applied in factored form (``feasible.johnson_hamiltonian``) for the searches run after the
+gate (the tail archive and the held-out instances); it equals the stored matrix to rounding. The rule that leaves
+the complete mixer out above 5e7 stored nonzeros now only keeps the gate's instance set fixed.
 
 Rows go to Results/e2/gaps.jsonl and Results/e2/samc.jsonl, one per task; a rerun skips the rows already there.
 """
@@ -48,12 +60,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mcqaoa import transforms as T  # noqa: E402
 from mcqaoa.estimates import BinnedDOS, cutoff, exact_binned, samc_two_stage  # noqa: E402
-from mcqaoa.feasible import FeasibleSpace, XYMixer, complete_pairs, feasible_costs  # noqa: E402
+from mcqaoa.feasible import FeasibleSpace, XYMixer, complete_pairs, feasible_costs, johnson_hamiltonian  # noqa: E402
 from mcqaoa.instances import DATA_DIR, load_instance  # noqa: E402
 from mcqaoa.samc import exact_log_g  # noqa: E402
 from mcqaoa.spectrum import minimum_band_gap, minimum_gap  # noqa: E402
 
-RESULTS = Path(__file__).resolve().parents[1] / "Results" / "e2"
+RESULTS = Path(__file__).resolve().parents[1] / "Results" / "e2"  # --heldout: RESULTS / "heldout"
 THRESHOLDS = Path(__file__).resolve().parents[1] / "Results" / "thresholds" / "thresholds.csv"
 MAX_STATES = 500_000
 MIN_STATES_DOS = 500          # binned, SAMC and truncation variants need enough states to bin
@@ -71,18 +83,25 @@ ALPHAS = {"a=1": 1.0, "a=0.5": 0.5, "a=0.3": 0.3}
 GRID_S = np.linspace(0.02, 0.98, 41)  # the coarse grid of spectrum.minimum_gap, stored per row
 TAIL_BINS = 5                 # the exact tail covers the lowest 5 of the 100 bins
 TAIL_SEEDS = 3                # SAMC seeds (budget BUDGETS[0]) with a census, all of them searched
+TAIL_STATES = (100, 200)      # the tail archive's sizes, fixed before any run
+ARCHIVE_SEEDS = 5             # SAMC seeds (budget BUDGETS[0]) with a tail archive, all of them searched
+HELDOUT = ("synthetic_wdn_030nodes_seed2_6cap", "synthetic_wdn_030nodes_seed4_6cap")
 
 
 # ---------------------------------------------------------------- instances
 
 
-def e2_instances(max_states: int = MAX_STATES) -> pd.DataFrame:
-    """The E2 instance set, smallest first, with each instance's regime from the threshold run."""
+def e2_instances(max_states: int = MAX_STATES, heldout: bool = False) -> pd.DataFrame:
+    """The E2 instance set (or the held-out one), smallest first, with each instance's regime from the threshold
+    run."""
     d = pd.read_csv(THRESHOLDS)
     d["F"] = [comb(int(n), int(k)) for n, k in zip(d.n, d.k)]
-    syn = (d.kind == "synthetic") & (d.regime == "binding") & (d.n <= 30)
-    real = d.kind == "real"
-    d = d[(syn | real) & (d.F <= max_states) & (d.F >= 2)].copy()
+    if heldout:
+        d = d[d.name.isin(HELDOUT)].copy()
+    else:
+        syn = (d.kind == "synthetic") & (d.regime == "binding") & (d.n <= 30)
+        real = d.kind == "real"
+        d = d[(syn | real) & (d.F <= max_states) & (d.F >= 2)].copy()
     d["path"] = [str(DATA_DIR / kind / f"{name}.json") for kind, name in zip(d.kind, d.name)]
     return d.sort_values(["F", "name"]).reset_index(drop=True)
 
@@ -95,8 +114,12 @@ def enumerated(path: str):
 
 
 @lru_cache(maxsize=1)
-def mixer_hamiltonian(path: str, mixer: str):
+def mixer_hamiltonian(path: str, mixer: str, factored: bool = True):
+    """The normalized mixer; the complete one factored through F_{k-1} unless ``factored`` is False (the gate's
+    searches used the stored matrix)."""
     inst, space, _ = enumerated(path)
+    if mixer == "complete" and factored:
+        return johnson_hamiltonian(space)
     pairs = complete_pairs(inst.n) if mixer == "complete" else inst.edges
     return XYMixer(space, pairs).hamiltonian()
 
@@ -106,6 +129,10 @@ def mixer_hamiltonian(path: str, mixer: str):
 
 def samc_file(name: str, budget: int, seed: int, hidden: int) -> Path:
     return RESULTS / "samc" / f"{name}__B{budget:.0e}__s{seed}__d{hidden}.npz"
+
+
+def archive_file(name: str, budget: int, seed: int, states: int) -> Path:
+    return RESULTS / "samc" / f"{name}__B{budget:.0e}__s{seed}__d0__K{states}.npz"
 
 
 def samc_specs(F: int, budgets=BUDGETS) -> list[tuple[int, int, int]]:
@@ -126,6 +153,8 @@ def load_dos(path: Path) -> BinnedDOS | None:
     try:
         z = np.load(path)
         tail = dict(tail_costs=z["tail_costs"], tail_level=float(z["tail_level"])) if "tail_costs" in z else {}
+        if "tail_counts" in z:
+            tail["tail_counts"] = z["tail_counts"]
         return BinnedDOS(levels=z["levels"], log_g=z["log_g"], e_low=float(z["e_low"]), e_high=float(z["e_high"]),
                          source="samc", steps=int(z["steps"]), flatness=float(z["flatness"]),
                          acceptance_rate=float(z["acceptance_rate"]), **tail)
@@ -135,6 +164,8 @@ def load_dos(path: Path) -> BinnedDOS | None:
 
 def save_dos(path: Path, dos: BinnedDOS) -> None:
     tail = {} if dos.tail_costs is None else dict(tail_costs=dos.tail_costs, tail_level=dos.tail_level)
+    if dos.tail_counts is not None:
+        tail["tail_counts"] = dos.tail_counts
     np.savez(path, levels=dos.levels, log_g=dos.log_g, e_low=dos.e_low, e_high=dos.e_high, steps=dos.steps,
              flatness=dos.flatness, acceptance_rate=dos.acceptance_rate, **tail)
 
@@ -153,6 +184,35 @@ def run_census_one(path: str, name: str, seed: int) -> dict:
     return dict(name=name, budget=BUDGETS[0], seed=seed, hidden=0, census_bins=TAIL_BINS,
                 seconds=round(time.time() - t, 2), census=int(len(dos.tail_costs)), states_in_tail=in_tail,
                 census_complete=bool(len(dos.tail_costs) == in_tail),
+                chain_matches_plain=bool(plain is not None and np.array_equal(plain.log_g, dos.log_g)))
+
+
+def run_archive_one(path: str, name: str, seed: int, states: int) -> dict:
+    """SAMC (budget BUDGETS[0]) with a tail archive of ``states`` states, against the exact tail of the same size
+    (the archive is exact if the chain visited every state below its cutoff) and the plain run's chain."""
+    inst, _, E = enumerated(path)
+    out = archive_file(name, BUDGETS[0], seed, states)
+    t = time.time()
+    dos = load_dos(out) if out.exists() else None
+    reused = dos is not None
+    if dos is None:
+        dos = samc_two_stage(inst, BUDGETS[0], seed, n_regions=N_REGIONS, tail_states=states)
+        save_dos(out, dos)
+    seconds = float("nan") if reused else time.time() - t
+    plain = load_dos(samc_file(name, BUDGETS[0], seed, 0))
+    oracle = exact_binned(E, n_regions=N_REGIONS, tail_states=states)
+    tol = 1e-9 * (E.max() - E.min())
+    below = np.sort(E[E <= dos.tail_level + tol])  # every state the tail claims to hold
+    tail = np.sort(dos.tail_costs)
+    counts = np.asarray(dos.tail_counts, dtype=float)
+    return dict(name=name, budget=BUDGETS[0], seed=seed, hidden=0, tail_states=states, seconds=round(seconds, 2),
+                tail=int(tail.size), states_below_top=int(below.size),
+                tail_exact=bool(tail.size == below.size and np.allclose(tail, below, atol=tol)),
+                same_as_oracle=bool(tail.size == oracle.tail_costs.size and
+                                    np.allclose(tail, oracle.tail_costs, atol=tol)),
+                min_entries=int(counts.min()) if counts.size else 0,
+                singleton_share=float(np.mean(counts == 1)) if counts.size else float("nan"),
+                good_turing=float(np.sum(counts == 1) / counts.sum()) if counts.size else float("nan"),
                 chain_matches_plain=bool(plain is not None and np.array_equal(plain.log_g, dos.log_g)))
 
 
@@ -201,6 +261,11 @@ def variants(F: int, stage: str) -> list[dict]:
             out += [dict(family="trunc", transform="a=1", d=d, rule="linear") for d in HIDDEN if F >= 10 * d]
             out += [dict(family="trunc", transform="a=1", d=d, rule="flat") for d in HIDDEN[:2]
                     if F >= 10 * d and (d == 10 or F <= FLAT_MAX_STATES_D100)]
+    elif stage == "tailK":
+        if dos:
+            out += [dict(family="tail", transform="a=1", m=N_REGIONS, K=K) for K in TAIL_STATES]
+            out += [dict(family="tail-samc", transform="a=1", budget=BUDGETS[0], seed=s, K=K) for K in TAIL_STATES
+                    for s in range(ARCHIVE_SEEDS)]
     else:
         out += [dict(family="exact", transform=t) for t in ("a=0.5", "a=0.3", "linrank", "threshold")]
         if dos:
@@ -231,9 +296,11 @@ def transformed(variant: dict, name: str, E: np.ndarray) -> tuple[np.ndarray, np
     if family == "binned":
         return exact_binned(E, n_regions=variant["m"]).transform(E, alpha), exact
     if family == "tail":
-        return exact_binned(E, n_regions=variant["m"], tail_bins=variant["b"]).transform(E, alpha), exact
+        size = dict(tail_states=variant["K"]) if "K" in variant else dict(tail_bins=variant["b"])
+        return exact_binned(E, n_regions=variant["m"], **size).transform(E, alpha), exact
     if family == "tail-samc":
-        dos = load_dos(census_file(name, variant["budget"], variant["seed"], variant["b"]))
+        dos = load_dos(archive_file(name, variant["budget"], variant["seed"], variant["K"]) if "K" in variant else
+                       census_file(name, variant["budget"], variant["seed"], variant["b"]))
         return dos.transform(E, alpha), exact
     if family == "trunc":
         dos = exact_binned(E, n_regions=N_REGIONS, e_floor=cutoff(E, variant["d"]))
@@ -243,10 +310,10 @@ def transformed(variant: dict, name: str, E: np.ndarray) -> tuple[np.ndarray, np
     return dos.transform(E, alpha, below=variant.get("rule", "flat")), exact
 
 
-def run_gap(path: str, name: str, mixer: str, variant: dict) -> dict:
+def run_gap(path: str, name: str, mixer: str, variant: dict, factored: bool = True) -> dict:
     t0 = time.time()
     _, _, E = enumerated(path)
-    HM = mixer_hamiltonian(path, mixer)
+    HM = mixer_hamiltonian(path, mixer, factored)
     f, f_exact = transformed(variant, name, E)
     D = int(np.sum(f <= f.min() + 1e-12)) if variant.get("rule") == "flat" else 1
     if D > FLAT_MAX_BAND:
@@ -265,8 +332,8 @@ def key(row: dict, fields) -> str:
     return json.dumps({f: row.get(f) for f in fields}, sort_keys=True)
 
 
-GAP_KEY = ("name", "mixer", "family", "transform", "m", "budget", "seed", "d", "rule", "b")
-SAMC_KEY = ("name", "budget", "seed", "hidden", "census_bins")
+GAP_KEY = ("name", "mixer", "family", "transform", "m", "budget", "seed", "d", "rule", "b", "K")
+SAMC_KEY = ("name", "budget", "seed", "hidden", "census_bins", "tail_states")
 
 
 def done_keys(path: Path, fields) -> set[str]:
@@ -277,8 +344,9 @@ def done_keys(path: Path, fields) -> set[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("phase", choices=["samc", "census", "gaps"])
-    ap.add_argument("--stage", choices=["core", "extended"], default="core")
+    ap.add_argument("phase", choices=["samc", "census", "archive", "gaps"])
+    ap.add_argument("--stage", choices=["core", "tailK", "extended"], default="core")
+    ap.add_argument("--heldout", action="store_true", help="the held-out instances, into Results/e2/heldout/")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--max-states", type=int, default=MAX_STATES)
     ap.add_argument("--only", nargs="*", default=None, help="instance names to run (default: all)")
@@ -286,8 +354,11 @@ def main() -> None:
     ap.add_argument("--families", nargs="*", default=None, help="gap variants to run (default: all of the stage)")
     ap.add_argument("--ascending", action="store_true", help="smallest instances first (default: largest first)")
     args = ap.parse_args()
+    global RESULTS
+    if args.heldout:
+        RESULTS = RESULTS / "heldout"  # forked workers inherit it
     (RESULTS / "samc").mkdir(parents=True, exist_ok=True)
-    inst = e2_instances(args.max_states)
+    inst = e2_instances(args.max_states, heldout=args.heldout)
     if args.only:
         inst = inst[inst.name.isin(args.only)]
 
@@ -307,6 +378,24 @@ def main() -> None:
                 except Exception as e:
                     print(f"  FAILED {futures[fut][1]} seed {futures[fut][2]}: {e!r}", flush=True)
         print("census done", flush=True)
+        return
+
+    if args.phase == "archive":
+        out = RESULTS / "samc.jsonl"
+        done = done_keys(out, SAMC_KEY)
+        jobs = [(r.path, r.name, s, K) for r in inst.itertuples() if r.F >= MIN_STATES_DOS
+                for K in TAIL_STATES for s in range(ARCHIVE_SEEDS)
+                if key(dict(name=r.name, budget=BUDGETS[0], seed=s, hidden=0, tail_states=K), SAMC_KEY) not in done]
+        print(f"archive: {len(jobs)} runs", flush=True)
+        with ProcessPoolExecutor(args.workers) as ex, out.open("a") as fh:
+            futures = {ex.submit(run_archive_one, *j): j for j in jobs}
+            for fut in as_completed(futures):
+                try:
+                    fh.write(json.dumps(fut.result()) + "\n")
+                    fh.flush()
+                except Exception as e:
+                    print(f"  FAILED {futures[fut][1]} seed {futures[fut][2]} K {futures[fut][3]}: {e!r}", flush=True)
+        print("archive done", flush=True)
         return
 
     if args.phase == "samc":
@@ -332,8 +421,9 @@ def main() -> None:
     done = done_keys(out, GAP_KEY)
     tasks = []
     for r in inst.sort_values("F", ascending=args.ascending).itertuples():
-        # the complete mixer stores F k (n - k) nonzeros; above 5e7 (Balerma, 8.9e7) only the pipe mixer runs
-        mixers = [m for m in MIXERS if not (m == "complete" and r.F * r.k * (r.n - r.k) > 5e7)]
+        # the gate left the complete mixer out above 5e7 stored nonzeros (Balerma, 8.9e7); kept so the gate's
+        # instance set stays fixed. The held-out instances (8.6e7) use the factored mixer.
+        mixers = [m for m in MIXERS if args.heldout or not (m == "complete" and r.F * r.k * (r.n - r.k) > 5e7)]
         for mixer in mixers:
             for v in variants(r.F, args.stage):
                 if args.families and v["family"] not in args.families:

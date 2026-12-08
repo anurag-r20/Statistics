@@ -5,6 +5,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb,mathtools}
 \usepackage{booktabs,tabularx,array}
+\usepackage{placeins}
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage[hidelinks]{hyperref}
@@ -287,14 +288,36 @@ bits, and with $u=\operatorname{artanh}m$ the condition for a stationary point i
 $\sinh u/u=s\,w/\bigl((1-s)\ln2\bigr)$. The left side increases strictly from 1, so for $s\le s^*$ the energy
 increases with $|m|$ and the minimum stays at $m=0$, and for $s>s^*$ the unique minimum
 $m^*(s)=\tanh u^*$ grows continuously from 0, as $\sqrt{s-s^*}$. For $\alpha<1$, $\tilde f(m)\approx\text{const}-w\,(m^2/2\ln2)^{\alpha}$ has a cusp
-$|m|^{2\alpha}$ at $m=0$ that dominates the mixer's $m^2/2$, so $m=0$ is unstable for every $s>0$ and no
-interior transition remains. This matches the $O(1)$ gaps at $\alpha=0.3$ in the pilot table, and its price
-is the error sensitivity of Section 2.6. In the constrained planted model, on the pilot scale, the same
-expansion predicts a local instability at $s\approx0.69$, after the two endpoint energies cross at $s=0.5$, so
-the transition stays first-order, as observed. This gives a design rule to test on the experimental scale:
-choose $f$ so that the local instability comes before the endpoint crossing. Both are computable from the
-density of states and from how the mixer moves mass between energy shells, and both can be estimated by
-Monte Carlo.
+$|m|^{2\alpha}$ at $m=0$ that dominates the mixer's $m^2/2$, so $m=0$ is unstable for every $s>0$. On the
+$p$-spin model the minimum then moves continuously all the way to the optimum and the gap closes as $N^{-1}$
+(E1; $N^{-1.25}$ at $\alpha=1$, exponentially for the standard cost). The price is the error sensitivity of
+Section 2.6.
+
+\emph{A global criterion.} An instability at the start does not make the transition continuous: the state can
+leave the typical point and still meet a barrier further on. The criterion is therefore global. On the
+macroscopic coordinate $x$ of a mean-field model (the magnetization, or the overlap with a planted set),
+follow the global minimizer $x^*(s)$ of $e_s(x)=(1-s)e_M(x)+s\tilde f(x)$ over $s\in(0,1)$. The transition is
+first-order exactly when $x^*$ jumps between two minima separated by a barrier, that is, when $e_s$ rises
+between them at the $s$ where they exchange; a fast but monotone move, like the $\sqrt{s-s^*}$ onset, is not a
+jump. Both terms are computable from the density of states and from how the mixer moves mass between overlap
+classes or energy shells. On the twelve model and transform pairs of E1, at sizes up to 4096, the criterion
+predicts the scaling of the quantum gap every time: a power law exactly where $x^*$ moves without a barrier,
+and exponential closing (or a gap below the $10^{-7}$ resolution) wherever it jumps. The local rule the pilot
+suggested, that the instability should come before the endpoint energies cross, gets seven of the twelve. It
+assumes $\tilde f$ is flat at the typical point, so it calls the standard cost on the planted $k=n/2$ model
+first-order, though that cost already slopes there and the gap closes as $N^{-1.5}$. Its other four misses
+are a secondary barrier, at $\alpha<1$ on the planted model ($k=n/4$ and $n/2$). The planted optimum is a
+single configuration: next to it $\log G$ rises with infinite slope, like the entropy
+$(1-x)\log\frac1{1-x}$, while the XY mixer's energy has a finite slope, so once $s$ is moderate the planted
+state is a separate local minimum of $e_s$, and the transition is continuous only if the bulk minimum reaches
+it first. At $\alpha<1$ the cusp moves the bulk minimum off the typical overlap at once, but it stops at an
+overlap of 0.74 to 0.88, and the two minima exchange across a barrier at $s\approx0.57$ ($\alpha=0.5$) or
+$0.67$ ($\alpha=0.3$). The cusp is a property of $f_\alpha$ at the typical energies ($v\to1$); near the optimum
+$f_\alpha\approx\alpha v$ keeps the singularity, scaled by $\alpha$. So $\alpha<1$ lowers the barrier, from
+about $5.5\times10^{-2}$ at $\alpha=1$ to $1\times10^{-2}$ and $5\times10^{-3}$, and on $k=n/4$ cuts the
+exponential rate of the gap from 0.118 to 0.027 and 0.019 per qubit, but it does not remove the barrier. (In
+the $p$-spin model the transverse field's energy $-\sqrt{1-m^2}$ has an infinite slope at $m=1$ that wins over
+the entropy's, so the optimum is never a separate minimum.)
 
 \textbf{2.4 Estimating the density of states by SAMC.} Partition the energy range of $\F$ into bins
 $B_1,\dots,B_m$ and write $J(x)$ for the bin of $x$. SAMC \cite{samc} targets $\pi_\theta(x)\propto
@@ -307,10 +330,27 @@ with desired frequencies $\bar\pi$ (uniform). Under the conditions of \cite{samc
 on the visited bins. The constant is not a problem here: $\sum_ig_i=\binom{n}{k}$ is known exactly and fixes
 it, and cumulative sums give $\hat G$. A swap changes $C$ through the removed and added junctions and their
 pipes only, so each step costs $O(k+\deg)$; the sampler is written with Numba, keeping the update rule of the
-course SAMC module, and checked against exact enumeration. The lowest bins are the hardest to reach, so we
-record the lowest energy found and run a truncation experiment (Section 3). A piecewise-linear interpolation
-of $\theta$ between bins, as in contour SGLD \cite{csgld}, makes $f$ smooth. SAMC iterations count toward total
-cost, and SAMC is also reported as a classical optimizer.
+course SAMC module, and checked against exact enumeration. SAMC is not given the optimum: a first stage on
+bins between bounds that need no solver finds the energy range, and a second stage, ten times longer, runs on
+bins spanning it. A piecewise-linear interpolation of $\theta$ between bins, as in contour SGLD \cite{csgld},
+makes $f$ smooth. It also smooths away the bottom of the spectrum: inside the lowest bin $\log\hat G$ rises
+linearly from 0, while the exact $\log G$ jumps from 0 to $\log2$ between the best and the second-best state,
+and that jump sets the final gap $f_{(2)}-f_{(1)}$. The truncation experiment (Section 3) hides the best
+states altogether to test whether the transform needs them. SAMC iterations count toward total cost, and SAMC
+is also reported as a classical optimizer.
+
+\emph{An exact tail.} SAMC visits individual states, so it can keep the best of them. During the second stage
+the sampler keeps an archive of the $K$ lowest-cost distinct states it has entered, with $K=100$ or 200 fixed
+in advance. A state is recognized by a 64-bit Zobrist hash \cite{zobrist}, updated by two XORs per accepted
+swap and confirmed by comparing occupied sites. The archive draws no random numbers, so the chain is the same
+with or without it. When a new state pushes the highest archived state out, the archive records the lowest
+cost it has dropped, and every visited state below that cutoff is in the archive. Below the cutoff, $G$ is
+the exact rank among the archived states; above it, $\log\hat G$ rises linearly from $\log K$ to the next bin
+edge, and the binned interpolation resumes. The archive needs $O(Kk)$ memory, unlike a census of the lowest
+bins, whose size grows with their occupancy. The rank is exact only if the chain visited every state below the
+cutoff. The check is how often it entered each archived state: if no archived state was entered only once, the
+Good--Turing estimate of the probability of the unvisited states there is zero. E2 compares three estimators:
+plain binned SAMC, SAMC with the bottom of the spectrum hidden (truncation), and SAMC with the exact tail.
 
 \textbf{2.5 Quadratic surrogate.} On $\F$ every function is a polynomial of degree at most $k$; we fit
 $q(x)=b_0+\sum_ib_ix_i+\sum_{(i,j)\in M_q}b_{ij}x_ix_j$ to $f_\alpha$ by weighted least squares on SAMC
@@ -324,7 +364,8 @@ edges, which keeps the gate count, sparsity and MPS cost of standard QAOA; all p
 $n(n-1)/2$ $R_{ZZ}$ gates per layer (the pilot $R^2$ above is for this fit); or the pipe edges plus pairs
 chosen by a Lasso \cite{tibshirani} under a gate budget, the selection method of HW5. Diagnostics are $R^2$,
 the error in the energy bins that hold the best solutions, and the rank of the best sampled solution under
-$q$. With all pairs the fit is exact for $k\le2$, since every function on $\F$ is then a quadratic (a $k=2$
+$q$. Each fit is made twice, to plain binned SAMC and to SAMC with the exact tail, to measure how much the tail,
+which fixes the transform's lowest levels, changes $q$ and the gap of the circuit built from it. With all pairs the fit is exact for $k\le2$, since every function on $\F$ is then a quadratic (a $k=2$
 state $e_i+e_j$ has its own coefficient $b_{ij}$). The pipe-edge fit is not: a $k=2$ state on two
 junctions with no pipe between them gets $b_0+b_i+b_j$. Some synthetic and hardware instances have $k=2$.
 
@@ -333,8 +374,16 @@ $H(s)$ move by at most $s\|\hat f-f\|_\infty$, so $|\Delta_{\min}(\hat f)-\Delta
 f-f\|_\infty$. For $\alpha=1$, $\|\hat f-f\|_\infty=\|\log\hat G-\log G\|_\infty/\log|\F|$, so the
 transformed gap survives once the error in $\log G$ is below $\tfrac12\Delta_{\min}\log|\F|$, and the factor
 $\log|\F|$ grows with $n$. That error has two parts, estimated separately: the binning bias from evaluating
-$G$ on $m$ energy bins, computed exactly on enumerable instances, and the Monte Carlo error of SAMC, from 20
-independent runs. How tight the bound is will be checked across seeds. For $\alpha\neq1$,
+$G$ on $m$ energy bins, computed exactly on enumerable instances, and the Monte Carlo error of SAMC, from
+independent runs. On the E2 gate instances, at $10^7$ steps, the Monte Carlo part is small (median $0.003$ in
+$v$, against a total of $0.044$), so almost all of the error is binning bias. Most of it sits in the lowest
+bin, where it removes the jump from $G=1$ to $G=2$: the final gap falls to 0.45 of the exact transform's and the
+minimum gap to 0.66 (geometric means over 18 instances, complete mixer). The bound holds in all 814 searches
+but is loose: the gap moves by a median 0.2\% of it. The exact tail of Section 2.4 removes this bias. With
+$K=100$ or 200 (95 SAMC runs each, every run searched with both mixers), the minimum gap is within 2\% of the
+exact transform's in all 350 searches on the gate instances, and the final gap equals it. On two held-out
+instances of 593{,}775 states, which were not used to choose $K$, the minimum gap is within 0.7\% in all 40
+searches. For $\alpha\neq1$,
 $df_\alpha/dv=\alpha(1-v)^{\alpha-1}$, which is unbounded at $v=1$ when $\alpha<1$: errors at the typical
 energies are amplified exactly where $\alpha<1$ gets its larger gap (Section 2.3). Measuring this trade-off,
 a larger exact gap against a larger sensitivity to the estimate, is one of the main results.
@@ -433,7 +482,11 @@ other count, so the minimizers of $C$ itself lie in $\F$ and any $\rho\ge0$ work
 count ties with $k$, so any $\rho>0$ works. These are the slack and tied regimes, and $\rho^*>0$ is the
 binding one; ties are judged within $10^{-6}$ of the feasible cost range. The cost-against-penalty curve is
 measured directly: $\Delta_{\min}$, $P_{\rm opt}$, the fraction of feasible samples and the approximation ratio
-among them. On binding instances the grid is $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ plus $\rho_{\rm det}$.
+among them. On binding instances the grid is $\rho/\rho^*\in\{0,0.25,0.5,0.9,1.1,1.5,2,4,8\}$ plus
+$\rho_{\rm det}$. It reaches down to no penalty because at depths 1 and 2 the best $P_{\rm opt}$ in noiseless
+simulation sat at the old lower end, $0.5\rho^*$, on both 10-junction binding instances of E4 (December 7): a
+shallow circuit does not reach the ground state anyway, and a larger $\rho$ only squeezes the feasible costs into a
+thinner slice of the phase.
 It stays in units of $\rho^*$ because $\rho_{\rm det}/\rho^*$ runs from 2.2 to 142 across instances, so a grid
 in units of $\rho_{\rm det}$ would put the boundary $\rho=\rho^*$ at a different point on every instance and
 could miss the region just above it. Below $\rho^*$ the ground state is infeasible, so only $P_{\rm opt}$ and
@@ -451,7 +504,7 @@ Pipe to Apulia, 14 instances). MPS
 would take 30 to 100 qubits and is a stretch goal for this arm. The penalty phase depends on $x$ only through
 $|x|$, so it is an exact matrix product operator of bond dimension $n+1$, but Aer applies it as $n(n-1)/2$
 two-qubit gates, most of them long range, which is this arm's bottleneck. On hardware a swap network applies all pairs, the pipe terms
-included, in $3n(n-1)/2$ two-qubit gates per layer: 84 to 198 at 8 to 12 junctions. The threshold
+included, in $3n(n-1)/2$ two-qubit gates per layer: 135 to 198 at 10 to 12 junctions. The threshold
 $\rho^*$, $\rho_{\rm det}$ and $\kappa(\rho^*)$ need no quantum simulation and are reported for every instance.
 
 \emph{Measured on all 190 instances} (December 5; every Gurobi solve proven optimal, and enumeration agrees
@@ -522,7 +575,8 @@ the code is checked against the same statements, and \texttt{\#print axioms} con
 
 \textbf{E1, mechanism.} Exact reductions of the $p$-spin and planted $k$-subset models to $n+1$ or $k+1$
 dimensions, with $n$ in the thousands, on the experimental normalization ($w=1$): gap scaling for each
-$\alpha$, the predicted $s^*$ and $m^*(s)$, the cusp regime $\alpha<1$, and the design rule of Section 2.3.
+$\alpha$, the predicted $s^*$ and $m^*(s)$, the cusp regime $\alpha<1$, and the global criterion of
+Section 2.3 against the local rule it replaces.
 
 \textbf{E2, gap scaling on water networks.} Synthetic networks with 10 to 30 junctions at binding budgets
 (more seeds and intermediate sizes generated with the pull-request \#20 generator), and real networks.
@@ -532,7 +586,9 @@ $5\times10^5$ states use sparse matrices; larger real networks, up to $2.5\times
 Numba product with Lanczos as time allows. Both mixers, every transform and control, exact and
 SAMC-estimated density of states. The penalty arm (Section 2.9): $\Delta_{\min}$ across its penalty grid to 20
 qubits and at its best $\rho$ to about 24, in the full $2^n$ space; $\rho^*$, $\rho_{\rm det}$ and
-$\kappa(\rho^*)$ on every instance.
+$\kappa(\rho^*)$ on every instance. Settings chosen on the gate instances (at most $5\times10^5$ states), such
+as the tail size $K$, are checked on held-out instances: two synthetic networks with $n=30$, $k=6$ and
+593{,}775 states, one binding and one slack.
 
 \emph{Truncation, the decisive experiment.} The density of states is hidden below a cutoff $E_c$ chosen so
 that the best 10, 100 or 1000 feasible solutions are unseen, and filled in by one of two rules. Under the
@@ -566,25 +622,36 @@ phase layer and the trained angles give better samples at fixed depth under real
 probability leaks out of $\F$.
 \begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt]
 \item \emph{Circuits.} Dicke-state preparation \cite{dicke}, ring XY mixer, pipe-sparse surrogate phase layer
-(one $R_{ZZ}$ per pipe), depth $p=1$ and $2$; roughly 100 two-qubit gates at $p=1$ before routing, to be
-fixed by transpilation on December 7.
-\item \emph{Instances.} Six small synthetic networks (8 to 12 junctions, $k=2$ or 3) from the pull-request
-\#20 generator, with Fourteen Pipe (12 junctions) if its transpiled circuit is shallow enough.
+(one $R_{ZZ}$ per pipe), depth $p=1$ and $2$. Transpiled for IBM Fez, a 10- to 12-junction circuit has 177
+to 279 two-qubit gates at $p=1$ (median 227) and 297 to 393 at $p=2$, most of them in the Dicke-state
+preparation.
+\item \emph{Instances.} Ten networks of 10 and 12 junctions, reported by regime. Six are binding
+($\rho^*>0$): two 10-junction synthetic networks with $k=2$ and four 12-junction ones made with the same
+pull-request \#20 generator (two with $k=2$, two with $k=3$; the first seeds that give those budgets). Four are
+slack ($\rho^*<0$): three 10-junction synthetic networks and Fourteen Pipe. The generator gives each network a
+budget equal to the sensor count of its unconstrained optimum, which is slack by construction; there the penalty
+arm's best $\rho$ is 0 and its circuit is unconstrained QAOA on $C$, so slack instances do not test constraint
+handling. The binding 14-junction networks (Nineteen Pipe and its modified version, $k=3$) were dropped at the
+December 7 gate: 443 two-qubit gates at $p=1$ and 648 at $p=2$, 26 to 34\% of shots left in $\F$ in noisy
+simulation, and arm differences inside the shot noise.
 \item \emph{Arms.} Three core arms: standard cost, log-rank surrogate ($\alpha=1$) and the square-root
 control. Two added arms: the standard circuit with CVaR-trained angles ($\eta=0.1$), and the penalty arm at
-its best $\rho$ ($|+\rangle^{\otimes n}$ start, transverse-field mixer, a swap-network phase layer of 84 to
+its best $\rho$ ($|+\rangle^{\otimes n}$ start, transverse-field mixer, a swap-network phase layer of 135 to
 198 two-qubit gates). Every arm has angles trained in noiseless simulation.
 \item \emph{Measures.} $P_{\rm opt}$ and approximation ratio over all shots and after keeping only shots with
 $|x|=k$ (symmetry verification \cite{bonet} for the XY arms, the usual post-selection for the penalty arm);
 the feasible fraction, which for the XY arms is one minus the leakage out of $\F$; readout errors mitigated
 with M3 \cite{nation}.
-\item \emph{Design.} All arms of an instance run in the same job in random order. Block 1 (60 circuits) is a
+\item \emph{Design.} All arms of an instance run in the same job in random order. Block 1 (100 circuits) is a
 complete randomized comparison on its own and is the core hardware result. Blocks 2 and 3 repeat it on later
 calibrations (on a second device if the plan allows), so drift and device effects are blocked; they are
-stretch goals because Open Plan queue times are outside the plan's control. 4000 shots per circuit; six
-instances, five arms, two depths and three blocks give 180 circuits, 108 of them for the core arms. The first job measures the QPU time per circuit and the rest of the 10 minutes is allocated from
-it; if 180 circuits do not fit, the two added arms run at depth 1 only (144 circuits). The account's
-remaining minutes are checked before each block.
+stretch goals because Open Plan queue times are outside the plan's control. 4000 shots per circuit; ten
+instances, five arms and two depths give 100 circuits a block, 60 of them for the core arms. The first job
+measures the QPU time per circuit and the rest of the 10 minutes is allocated from it. If a block of 100 does not
+fit, slack instances go first (four to two, then none), since they do not test constraint handling, so that the
+six binding instances keep all five arms at both depths (60 circuits a block); only if that still does not fit do
+the two added arms run at depth 1, or two blocks replace three. The account's remaining minutes are checked before
+each block.
 \item \emph{Noisy simulation.} The same circuits run on Aer's statevector simulator with the device's noise
 model \cite{qiskit}. Where hardware and noisy simulation agree, the noisy simulator carries the comparison to
 sizes and depths beyond the hardware budget; where they disagree, that is reported.
@@ -595,22 +662,22 @@ to T9 as proved, with two possible exceptions: Weyl's inequality, if not proved,
 hypothesis, and the global form of T6, if not reached in Lean, rests on the proof in Section 2.3. The matching Python property tests
 run in the continuous-integration suite with the rest of the code.
 
-\begin{table}[!htbp]
+\begin{table}[!tbp]
 \begin{tabularx}{\textwidth}{@{}P{0.25\textwidth}L@{}}
 \toprule
 Factor & Levels \\
 \midrule
 Instances & SV: real networks (sparse up to $5\times10^5$ states, matrix-free to $2.5\times10^6$) and synthetic
 networks (10 to 30 junctions); the penalty arm in the full $2^n$ space to about 24 qubits. MPS: synthetic
-and real networks of 30 to 100 junctions. Hardware: small synthetic networks (8 to 12 junctions). The
-penalty threshold: every instance. \\
+and real networks of 30 to 100 junctions. Hardware: ten networks of 10 and 12 junctions, six binding and four
+slack, reported by regime. The penalty threshold: every instance. \\
 Mixer & XY on the complete graph, the pipe graph or a ring (MPS and hardware); the transverse field
 $-\tfrac1n\sum_iX_i$ for the penalty arm. \\
 Cost & Identity; $f_\alpha$ with $\alpha\in\{1,0.5,0.3\}$; concave powers given the optimum; linear rank;
 threshold; the penalty $C_\rho$ with $\rho/\rho^*\in\{0.5,0.9,1.1,1.5,2,4,8\}$ and $\rho_{\rm det}$ where
 $\rho^*>0$, and $\rho/\rho_{\rm det}\in\{0,0.01,0.03,0.1,0.3,1\}$ where $\rho^*\le0$. \\
-Density of states & Exact enumeration; SAMC with budget $B$; SAMC truncated at $E_c$ with the linear or flat
-rule. \\
+Density of states & Exact enumeration; SAMC with budget $B$, plain or with the exact tail of $K\in\{100,200\}$
+states; SAMC truncated at $E_c$ with the linear or flat rule. \\
 Phase layer & Exact $f(H_C)$; pipe-sparse surrogate; dense surrogate; Lasso-selected surrogate. \\
 Trainer and loss & SPSA; SGLD with SPSA gradients; COBYLA from the TQA initialization (reference). Loss:
 the mean, or $\mathrm{CVaR}_\eta$ with $\eta\in\{0.1,0.25\}$. \\
@@ -620,6 +687,7 @@ Replication & 20 SAMC seeds per instance; 10 training seeds; one hardware block,
 \bottomrule
 \end{tabularx}
 \end{table}
+\FloatBarrier
 
 \textbf{Outcomes and statistics.} Primary: $\Delta_{\min}$ and its scaling with $n$; $P_{\rm opt}$ and
 $\mathrm{TTS}_{99}$. Secondary: SAMC error in $\log G$, split into binning bias and Monte Carlo error; surrogate
@@ -685,7 +753,7 @@ December 7: the hardware set is fixed from the transpiled two-qubit gate counts 
 results; an instance whose best arm cannot be told apart from uniform sampling of $\F$ in noisy simulation is
 dropped, and the penalty arm runs only at depths where its noisy-simulation $P_{\rm opt}$ beats that bar.
 December 8: after block 1, the remaining minutes are allocated to blocks 2 and 3, with the two added arms
-cut to depth 1 if 180 circuits do not fit; MPS results enter the paper only for settings that are stable
+trimmed to the binding instances first if 100 circuits a block do not fit; MPS results enter the paper only for settings that are stable
 across $\chi$. December 9: a Lean statement not proved by then is
 reported as stated but unproved, not dropped, and a stretch goal not finished that day is left to future
 work, so that December 10 starts from complete Layer 2 results.
@@ -766,6 +834,8 @@ functions by linear interpolation. In \emph{Advances in Optimization and Numeric
 algorithm. \emph{Quantum} 5:491, 2021.
 \bibitem{tibshirani} R. Tibshirani. Regression shrinkage and selection via the lasso. \emph{J. R. Stat. Soc. B}
 58:267--288, 1996.
+\bibitem{zobrist} A. L. Zobrist. A new hashing method with application for game playing. Technical Report 88,
+Computer Sciences Department, University of Wisconsin, 1970.
 \bibitem{robbins} H. Robbins, S. Monro. A stochastic approximation method. \emph{Ann. Math. Statist.} 22:400--407, 1951.
 \bibitem{horn} R. A. Horn, C. R. Johnson. \emph{Matrix Analysis}, 2nd ed. Cambridge University Press, 2013.
 \bibitem{layden} D. Layden et al. Quantum-enhanced Markov chain Monte Carlo. \emph{Nature} 619:282--287, 2023.

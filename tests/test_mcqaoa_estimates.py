@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from qkp_oracles import random_instance
 
-from mcqaoa.estimates import cost_bounds, cutoff, exact_binned, samc_two_stage
+from mcqaoa.estimates import archive_tail, cost_bounds, cutoff, exact_binned, samc_two_stage
 from mcqaoa.feasible import FeasibleSpace, feasible_costs
 from mcqaoa.transforms import multicanonical
 
@@ -195,6 +195,76 @@ def test__log_G__given_exact_tail__is_nondecreasing_in_cost(bins: int) -> None:
     assert np.all(np.diff(values) >= -1e-12)
 
 
+@pytest.mark.parametrize("archived,cut,level,expected,top", [
+    ([0.0, 1.0, 2.0], 3.0, np.inf, [0.0, 1.0, 2.0], 3.0),
+    ([0.0, 1.0, 2.0], 2.0, np.inf, [0.0, 1.0], 2.0),
+    ([0.0, 1.0, 2.0], np.inf, 2.5, [0.0, 1.0, 2.0], 2.5),
+    ([0.0, 1.0, 2.0], np.inf, 1.5, [0.0, 1.0], 1.5),
+    ([2.0, 0.0, 1.0], np.inf, np.inf, [0.0, 1.0, 2.0], 2.0),
+], ids=["dropped-above", "tie-at-the-cutoff", "census-complete", "census-above-the-level", "nothing-dropped"])
+def test__archive_tail__given_hand_archives__keeps_the_states_below_the_cutoff(archived, cut, level, expected,
+                                                                              top) -> None:
+    """Hand oracle: the tail is every archived cost strictly below the cutoff (a tie there may be partial) and at
+    or below the level; its top is the lower of the two, or the highest cost if neither is finite."""
+    # ACT
+    tail, tail_top = archive_tail(archived, cut, level, tol=1e-9)
+
+    # ASSERT
+    assert tail == pytest.approx(expected)
+    assert tail_top == pytest.approx(top, abs=1e-8)
+
+
+@pytest.mark.parametrize("states", [1, 5, 30])
+def test__transform__given_tail_states__matches_the_per_state_transform_on_the_lowest_states(states: int) -> None:
+    # ARRANGE
+    _, E = small_problem(3)
+    dos = exact_binned(E, n_regions=20, tail_states=states)
+    lowest = E <= np.sort(E)[states - 1]
+
+    # ACT
+    f = dos.transform(E)
+
+    # ASSERT
+    assert len(dos.tail_costs) == states  # distinct costs, so no tie at the cutoff
+    assert f[lowest] == pytest.approx(per_state_rank(E)[lowest])
+
+
+def test__transform__given_two_tail_states__restores_the_jump_from_one_to_two_states() -> None:
+    """Known oracle: f_(2) - f_(1) = log 2 / log |F| with a unique optimum and second-best state."""
+    # ARRANGE
+    _, E = small_problem(3)
+    dos = exact_binned(E, n_regions=20, tail_states=2)
+
+    # ACT
+    f = np.sort(dos.transform(E))
+
+    # ASSERT
+    assert f[1] - f[0] == pytest.approx(np.log(2) / np.log(E.size))
+
+
+@pytest.mark.parametrize("states", [3, 50])
+def test__log_G__given_tail_states__is_nondecreasing_in_cost(states: int) -> None:
+    # ARRANGE
+    _, E = small_problem(8)
+    dos = exact_binned(E, n_regions=12, tail_states=states)
+    grid = np.linspace(E.min(), E.max(), 2001)
+
+    # ACT
+    values = dos.log_G()(grid)
+
+    # ASSERT
+    assert np.all(np.diff(values) >= -1e-12)
+
+
+def test__exact_binned__given_tail_bins_and_tail_states__raises_value_error() -> None:
+    # ARRANGE
+    _, E = small_problem(3)
+
+    # ACT / ASSERT
+    with pytest.raises(ValueError, match="not both"):
+        exact_binned(E, tail_bins=2, tail_states=10)
+
+
 # ---------------------------------------------------------------- SAMC in two stages
 
 
@@ -250,3 +320,31 @@ def test__samc_two_stage__given_census__finds_every_tail_state_and_keeps_the_cha
     assert np.array_equal(plain.log_g, tailed.log_g)
     expected = np.sort(E[E <= tailed.tail_level + 1e-12])
     assert np.sort(tailed.tail_costs) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("states", [10, 40])
+def test__samc_two_stage__given_tail_states__archives_the_lowest_states_and_keeps_the_chain(states: int) -> None:
+    """Pseudo-oracle: the exact tail of the same size (the archive's limit). The archive draws no random numbers,
+    so the estimate equals the run without one."""
+    # ARRANGE
+    inst, E = small_problem(5)
+    expected = exact_binned(E, tail_states=states)
+
+    # ACT
+    plain = samc_two_stage(inst, budget=400_000, seed=2, n_regions=12)
+    tailed = samc_two_stage(inst, budget=400_000, seed=2, n_regions=12, tail_states=states)
+
+    # ASSERT
+    assert np.array_equal(plain.log_g, tailed.log_g)
+    assert tailed.tail_costs == pytest.approx(expected.tail_costs)
+    assert tailed.tail_level == pytest.approx(expected.tail_level, abs=1e-6)
+    assert len(tailed.tail_counts) == len(tailed.tail_costs) and np.all(tailed.tail_counts >= 1)
+
+
+def test__samc_two_stage__given_census_bins_and_tail_states__raises_value_error() -> None:
+    # ARRANGE
+    inst, _ = small_problem(0)
+
+    # ACT / ASSERT
+    with pytest.raises(ValueError, match="not both"):
+        samc_two_stage(inst, budget=1000, seed=0, census_bins=2, tail_states=10)

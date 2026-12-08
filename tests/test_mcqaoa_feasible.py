@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 from qkp_oracles import random_instance, xy_adjacency_by_definition
 
-from mcqaoa.feasible import FeasibleSpace, XYMixer, complete_pairs, feasible_costs, ring_pairs
+from mcqaoa.feasible import (FeasibleSpace, XYMixer, complete_pairs, feasible_costs, johnson_hamiltonian,
+                             ring_pairs)
 from mcqaoa.instances import cost
 
 SPACES = [(1, 0), (1, 1), (4, 2), (5, 2), (6, 3), (7, 1), (7, 6), (8, 4)]
@@ -198,6 +199,45 @@ def test__hamiltonian__given_pipe_mixer__has_ground_energy_minus_one(matrix_free
     # ASSERT
     dense = HM @ np.eye(HM.shape[0])
     assert np.linalg.eigvalsh(dense)[0] == pytest.approx(-1.0)
+
+
+@pytest.mark.parametrize("n,k", [(5, 1), (6, 2), (7, 3), (8, 4), (8, 7)],
+                         ids=["n5k1", "n6k2", "n7k3", "n8k4", "n8k7"])
+def test__johnson_hamiltonian__given_space__equals_the_complete_mixer_by_definition(n: int, k: int) -> None:
+    """Pseudo-oracle: -A / (k (n - k)) with A the one-sensor moves along K_n, built from sets."""
+    # ARRANGE
+    space = FeasibleSpace(n, k)
+    states, A = xy_adjacency_by_definition(n, k, complete_pairs(n))
+    order = [states.index(frozenset(r)) for r in space.combos.tolist()]
+    expected = -A[np.ix_(order, order)] / (k * (n - k))
+
+    # ACT
+    dense = johnson_hamiltonian(space) @ np.eye(space.size)
+
+    # ASSERT
+    assert dense == pytest.approx(expected, abs=1e-14)
+
+
+def test__johnson_hamiltonian__given_random_vectors__equals_the_stored_complete_mixer() -> None:
+    """Differential oracle against the stored sparse Hamiltonian at a size where it is cheap to build."""
+    # ARRANGE
+    space = FeasibleSpace(12, 5)
+    stored = XYMixer(space, complete_pairs(12)).hamiltonian()
+    V = np.random.default_rng(4).normal(size=(space.size, 3))
+
+    # ACT
+    products = [johnson_hamiltonian(space) @ V[:, j] for j in range(3)]
+
+    # ASSERT
+    for j in range(3):
+        assert products[j] == pytest.approx(stored @ V[:, j], rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.parametrize("k", [0, 4], ids=["empty", "full"])
+def test__johnson_hamiltonian__given_no_moves__raises_value_error(k: int) -> None:
+    # ACT / ASSERT
+    with pytest.raises(ValueError, match="no moves"):
+        johnson_hamiltonian(FeasibleSpace(4, k))
 
 
 def test__xy_mixer__given_self_pair__raises_value_error() -> None:

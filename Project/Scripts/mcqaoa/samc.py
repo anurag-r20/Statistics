@@ -27,6 +27,8 @@ from scipy.special import logsumexp
 from mcqaoa.instances import QKPInstance, cost
 
 RECOMPUTE_EVERY = 100_000  # exact recomputation of C, so rounding in the running cost cannot drift
+ZOBRIST_SEED = 0x5A3C  # seed of the archive's hash keys (any fixed value)
+ARCHIVE_TOL = 1e-11     # archive costs this close (relative to the level range) count as tied
 
 
 @dataclass(frozen=True)
@@ -45,15 +47,23 @@ class SAMCResult:
     samples: np.ndarray         # stored states (occupied junctions), shape (n_stored, k)
     sample_costs: np.ndarray
     sample_regions: np.ndarray
-    census_states: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=np.int64))  # distinct states
-    census_costs: np.ndarray = field(default_factory=lambda: np.empty(0))  # at or below census_level, and costs
-    census_complete: bool = True  # False if the census buffer filled up, so some states may be missing
+    # the archive: the lowest-cost distinct states the chain visited at or below archive_level (at most
+    # archive_size of them), sorted by cost, with their costs and the number of times the chain entered each
+    archive_states: np.ndarray = field(default_factory=lambda: np.empty((0, 0), dtype=np.int64))
+    archive_costs: np.ndarray = field(default_factory=lambda: np.empty(0))
+    archive_counts: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=np.int64))
+    archive_cutoff: float = float("inf")  # lowest cost of a visited state the archive dropped (inf: none dropped)
 
     @property
     def log_g(self) -> np.ndarray:
         """log g_i, normalized so sum_i g_i = binom(n, k) over visited subregions; -inf elsewhere."""
         raw = np.where(self.visited, self.theta + np.log(self.desired), -np.inf)
         return raw - logsumexp(raw) + self.log_size
+
+    @property
+    def archive_complete(self) -> bool:
+        """True if the archive dropped no visited state at or below archive_level."""
+        return bool(np.isinf(self.archive_cutoff))
 
     @property
     def flatness(self) -> float:
@@ -99,8 +109,61 @@ def _swap_delta(occ, i, j, linear, indptr, indices, wts):
 
 
 @nb.njit(cache=True)
+def _archive_visit(inside, h, E, states, costs, hashes, counts, meta, cut, tol):
+    """Record an entry of the chain into the state ``inside`` (unsorted, Zobrist hash h, cost E).
+
+    The archive keeps the K = len(costs) lowest-cost distinct states entered so far; meta = [size, index of the
+    highest archived cost], and cut[0] is the lowest cost of an entered state the archive does not hold (dropped on
+    arrival, or evicted by a lower one). Every entered state with cost below cut[0] is therefore in the archive. A
+    state tied with the archived maximum when the archive is full is dropped, so ties at the cutoff show up as
+    cut[0] equal to an archived cost. Costs within ``tol`` count as tied: the running cost of a state drifts by
+    rounding between visits, and a revisit must still find the state, not look like a new one."""
+    K = costs.shape[0]
+    n = meta[0]
+    if n == K and E > costs[meta[1]] + tol:  # above everything archived: cannot be in it, and is not added
+        if E < cut[0]:
+            cut[0] = E
+        return
+    for r in range(n):
+        if hashes[r] == h:
+            srt = np.sort(inside)
+            same = True
+            for t in range(srt.shape[0]):
+                if states[r, t] != srt[t]:
+                    same = False
+                    break
+            if same:
+                counts[r] += 1
+                return
+    if n < K:
+        states[n] = np.sort(inside)
+        costs[n] = E
+        hashes[n] = h
+        counts[n] = 1
+        if n == 0 or E > costs[meta[1]]:
+            meta[1] = n
+        meta[0] = n + 1
+        return
+    j = meta[1]
+    if E < costs[j] - tol:  # evict the highest archived state
+        if costs[j] < cut[0]:
+            cut[0] = costs[j]
+        states[j] = np.sort(inside)
+        costs[j] = E
+        hashes[j] = h
+        counts[j] = 1
+        top = 0
+        for r in range(1, K):
+            if costs[r] > costs[top]:
+                top = r
+        meta[1] = top
+    elif E < cut[0]:  # tied with the archived maximum (within tol)
+        cut[0] = E
+
+
+@nb.njit(cache=True)
 def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_iters, t0, eta, burn_in, thin, seed,
-                 recompute_every, e_floor, census_level, census_cap):
+                 recompute_every, e_floor, archive_level, archive_size, zobrist, archive_tol):
     np.random.seed(seed)
     n = occ0.shape[0]
     occ = occ0.copy()
@@ -135,19 +198,20 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
     s_regions = np.empty(n_store, dtype=np.int64)
     stored = 0
     accepted = 0
-    # census: every state at or below census_level the chain enters (with repeats; deduplicated by the caller).
-    # Recording draws no random numbers, so it leaves the chain unchanged.
-    c_states = np.empty((census_cap, k), dtype=np.int64)
-    c_costs = np.empty(census_cap)
-    n_census = 0
-    overflow = False
-    if E <= census_level:
-        if n_census < census_cap:
-            c_states[n_census] = np.sort(inside)
-            c_costs[n_census] = E
-            n_census += 1
-        else:
-            overflow = True
+    # the archive of the lowest distinct states entered at or below archive_level (see _archive_visit). It draws no
+    # random numbers, so it leaves the chain unchanged.
+    a_states = np.empty((archive_size, k), dtype=np.int64)
+    a_costs = np.empty(archive_size)
+    a_hashes = np.empty(archive_size, dtype=np.uint64)
+    a_counts = np.zeros(archive_size, dtype=np.int64)
+    a_meta = np.zeros(2, dtype=np.int64)
+    a_cut = np.full(1, np.inf)
+    h = np.uint64(0)
+    for i in range(n):
+        if occ[i]:
+            h ^= zobrist[i]
+    if archive_size > 0 and E <= archive_level:
+        _archive_visit(inside, h, E, a_states, a_costs, a_hashes, a_counts, a_meta, a_cut, archive_tol)
     for t in range(1, n_iters + 1):
         if k > 0 and k < n:
             a = np.random.randint(0, k)
@@ -170,13 +234,9 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
                     best = inside.copy()
                 if E > worst_E:
                     worst_E = E
-                if E <= census_level:
-                    if n_census < census_cap:
-                        c_states[n_census] = np.sort(inside)
-                        c_costs[n_census] = E
-                        n_census += 1
-                    else:
-                        overflow = True
+                h ^= zobrist[i] ^ zobrist[j]
+                if archive_size > 0 and E <= archive_level:
+                    _archive_visit(inside, h, E, a_states, a_costs, a_hashes, a_counts, a_meta, a_cut, archive_tol)
         if recompute_every > 0 and t % recompute_every == 0:
             E = _cost(occ, linear, indptr, indices, wts, constant)
             J = np.searchsorted(levels, E, side="left")
@@ -193,7 +253,7 @@ def _samc_kernel(linear, indptr, indices, wts, constant, occ0, levels, pi, n_ite
                 s_regions[stored] = J
                 stored += 1
     return (theta, visited, counts, best_E, worst_E, np.sort(best), accepted, samples, s_costs, s_regions,
-            c_states[:n_census], c_costs[:n_census], overflow)
+            a_states[:a_meta[0]], a_costs[:a_meta[0]], a_counts[:a_meta[0]], a_cut[0])
 
 
 def samc_feasible(
@@ -208,8 +268,8 @@ def samc_feasible(
     seed: int = 0,
     x0=None,
     e_floor: float = -np.inf,
-    census_level: float = -np.inf,
-    census_cap: int = 1_000_000,
+    archive_size: int = 0,
+    archive_level: float = np.inf,
 ) -> SAMCResult:
     """Run SAMC with swap moves on F_k for the given cost levels.
 
@@ -218,8 +278,11 @@ def samc_feasible(
     ``e_floor``). With a finite ``e_floor`` every proposal below it is rejected, so the sampler never sees the
     states there: the truncation experiment of E2. The normalization still uses binom(n, k).
 
-    With a finite ``census_level``, the distinct states the chain visits at cost <= census_level are returned with
-    their exact costs (up to ``census_cap`` visits); it draws no random numbers, so the chain is unchanged.
+    With ``archive_size`` = K > 0, the chain also keeps an archive of the K lowest-cost distinct states it enters at
+    cost <= ``archive_level``, with their exact costs and entry counts. ``archive_cutoff`` is the lowest cost of an
+    entered state the archive dropped, so the archive holds every visited state below it (and at or below the
+    level). Two uses: a census of a cost window (finite level, K large enough that nothing is dropped) and a bounded
+    tail archive (level inf, K fixed). It draws no random numbers, so the chain is unchanged.
     """
     levels = np.asarray(levels, dtype=float)
     if levels.ndim != 1 or levels.size == 0 or np.any(np.diff(levels) <= 0):
@@ -228,8 +291,8 @@ def samc_feasible(
         raise ValueError("need n_iters >= 1, burn_in >= 0 and thin >= 0")
     if t0 <= 0 or not 0.5 < eta <= 1:
         raise ValueError("need t0 > 0 and 0.5 < eta <= 1")
-    if census_cap < 0:
-        raise ValueError("census_cap must be nonnegative")
+    if archive_size < 0:
+        raise ValueError("archive_size must be nonnegative")
     m = levels.size + 1
     pi = np.full(m, 1.0 / m) if desired is None else np.asarray(desired, dtype=float)
     if pi.shape != (m,) or np.any(pi <= 0):
@@ -254,17 +317,29 @@ def samc_feasible(
     indptr, indices, wts = instance.adjacency()
     out = _samc_kernel(instance.linear, indptr, indices, wts, instance.constant, occ0, levels, pi, int(n_iters),
                        float(t0), float(eta), int(burn_in), int(thin), int(rng.integers(2**31 - 1)), RECOMPUTE_EVERY,
-                       float(e_floor), float(census_level), int(census_cap) if np.isfinite(census_level) else 0)
-    theta, visited, counts, best_E, worst_E, best, accepted, samples, s_costs, s_regions, c_states, c_costs, \
-        overflow = out
-    if c_costs.size:
-        c_states, first = np.unique(c_states, axis=0, return_index=True)
-        c_costs = c_costs[first]
+                       float(e_floor), float(archive_level), int(archive_size), _zobrist_keys(instance.n),
+                       ARCHIVE_TOL * float(levels[-1] - levels[0] if levels.size > 1 else abs(levels[0]) or 1.0))
+    theta, visited, counts, best_E, worst_E, best, accepted, samples, s_costs, s_regions, a_states, a_costs, \
+        a_counts, a_cut = out
+    exact = np.array([cost(instance, _bits(instance.n, row)) for row in a_states], dtype=float)
+    order = np.argsort(exact, kind="stable")
     return SAMCResult(levels=levels, theta=theta, desired=pi, visited=visited, counts=counts, best_cost=float(best_E),
                       worst_cost=float(worst_E), best_state=best, acceptance_rate=accepted / n_iters, n_iters=int(n_iters),
                       log_size=log(comb(instance.n, instance.k)), samples=samples, sample_costs=s_costs,
-                      sample_regions=s_regions, census_states=c_states, census_costs=c_costs,
-                      census_complete=not overflow)
+                      sample_regions=s_regions, archive_states=a_states[order], archive_costs=exact[order],
+                      archive_counts=a_counts[order], archive_cutoff=float(a_cut))
+
+
+def _zobrist_keys(n: int) -> np.ndarray:
+    """Fixed random 64-bit keys, one per junction; a state's hash is the XOR of its occupied junctions' keys. They
+    come from their own generator, so the chain's random stream is untouched."""
+    return np.random.default_rng(ZOBRIST_SEED).integers(0, 2**64 - 1, size=n, dtype=np.uint64, endpoint=True)
+
+
+def _bits(n: int, occupied) -> np.ndarray:
+    x = np.zeros(n, dtype=np.int8)
+    x[np.asarray(occupied, dtype=np.int64)] = 1
+    return x
 
 
 def exact_log_g(costs, levels) -> np.ndarray:
