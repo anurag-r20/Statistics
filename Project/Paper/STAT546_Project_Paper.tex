@@ -1,5 +1,4 @@
 % STAT 546 final project paper. Compile with pdfLaTeX (latexmk -pdf STAT546_Project_Paper.tex).
-% Draft of December 9, 2026. \pending{...} marks text that waits for a run; remove every one before submission.
 \documentclass[10pt]{article}
 \usepackage[letterpaper,margin=0.9in,headheight=14pt]{geometry}
 \usepackage{lmodern}
@@ -30,7 +29,6 @@
 
 \newcommand{\ind}{\mathbf{1}}
 \newcommand{\F}{\mathcal{F}_k}
-\newcommand{\pending}[1]{{\color{red}[pending, #1]}}
 \DeclareMathOperator*{\argmin}{arg\,min}
 
 \begin{document}
@@ -98,7 +96,9 @@ ranking of every solution, needs only the counts, which SAMC estimates, and neve
 also invariant to every increasing reparametrization of the cost, so a single normalization serves every
 instance.
 
-The main findings are these.
+The project asks three questions. When does the transform turn a first-order transition into a continuous one?
+Can SAMC estimate it, without being given the optimum, well enough to keep the gain? And how much of the gain
+survives trained angles, shot noise, simpler baselines and a real device? The main findings are these.
 \begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=2pt]
 \item \emph{Mechanism.} On the $p$-spin ferromagnet the transform makes the transition continuous at
 $s^*=1/(1+w/\ln2)$, and the minimum gap closes polynomially where the standard cost's gap closes
@@ -118,7 +118,7 @@ noise already contributes exceeds the injected one.
 \item \emph{Baselines.} Conditional value at risk (CVaR) training \cite{cvar} puts the rank of the samples
 into the training loss rather than the Hamiltonian. It helps the standard and log-rank circuits and does nothing
 for the surrogate. A penalty formulation needs a penalty above an exact threshold $\rho^*$, which I compute
-from Gurobi optima at a few cardinalities, and at $\rho^*$ the feasible solutions keep only a few percent of the
+from Gurobi \cite{gurobi} optima at a few cardinalities, and at $\rho^*$ the feasible solutions keep only a few percent of the
 scaled energy range. Trained, the penalty circuit does best below $\rho^*$ and still finds the optimum an
 order of magnitude less often than the XY circuits where the constraint binds.
 \item \emph{Hardware.} I ran the same 100 circuits three times, twice on IBM Fez a day apart and once on IBM
@@ -209,7 +209,7 @@ with uniform desired frequencies $\bar\pi$ and $t_0=1000$, the update rule of th
 conditions of \cite{samc}, $\theta_{t,i}\to\log g_i+c$ on the visited bins, where $g_i$ is the number of
 feasible states in bin $i$. The constant $c$ is fixed exactly, since $\sum_ig_i=\binom nk$, and cumulative sums
 give $\hat G$. A swap changes $C$ only through the two junctions and their pipes, so a step costs $O(k+\deg)$. I
-wrote the sampler in Numba and checked it against exact enumeration.
+wrote the sampler in Numba \cite{numba} and checked it against exact enumeration.
 
 SAMC is never given the optimum or the cost range. A first stage of $B/10$ steps runs on 100 bins between
 bounds on $C$ that need no solver. A second stage of $B$ steps starts from the best state the first one found
@@ -250,7 +250,9 @@ uniform measure on $\F$ would be the wrong target. Those weights span a factor o
 from the most crowded bins would carry the fit, and the low tail, which decides the gap, would get almost no
 weight. A tempered weight $e^{\gamma\theta_{J(x)}}$ with $\gamma=1/4$ checks this choice. The pattern $M_q$ is
 the pipe edges, which keeps the gate count of standard QAOA, all pairs, with $n(n-1)/2$ two-qubit rotations per
-layer, or the pipe edges plus pairs selected by a Lasso \cite{tibshirani}. Each fit is made twice, to plain
+layer, or the pipe edges plus at most $|E|$ other pairs. The Lasso \cite{tibshirani} chooses those
+pairs on the residual of the pipe fit, and weighted least squares then refits all the terms, as in the relaxed
+Lasso \cite{meinshausen}. Each fit is made twice, to plain
 binned SAMC and to SAMC with the exact tail. With all pairs the fit is exact for $k\le2$, because a $k=2$ state
 $e_i+e_j$ has its own coefficient $b_{ij}$. The pipe-edge fit is not, since two junctions without a pipe between
 them get $b_0+b_i+b_j$.
@@ -342,7 +344,10 @@ The gaps and the trained circuits of the XY arms are computed exactly in the $\b
 subspace, with sparse matrices up to $5\times10^5$ states. The penalty arm needs all $2^n$ amplitudes and runs to
 20 qubits, using the fact that the transverse-field mixer is a product of one-qubit rotations. Minimum gaps come
 from a coarse grid of 41 values of $s$ refined around each local minimum, and annealing runs are Trotterized
-with step 0.25.
+with step 0.25. The simulators, the SAMC sampler, SPSA, SGLD and the surrogate fits are my own code in Python,
+with the inner loops compiled by Numba. Libraries supply the rest. SciPy \cite{scipy} gives the sparse
+eigensolver, COBYLA and the tests, scikit-learn \cite{sklearn} the Lasso path, Gurobi the optima and the
+thresholds $\rho^*$, and Qiskit the transpiler, the noise models and the runs on hardware.
 
 The hardware circuits prepare the Dicke state \cite{dicke}, apply one Trotter step of the XY mixer on a ring
 (even edges, then odd ones), and a phase layer with one two-qubit $ZZ$ rotation per pipe, so the surrogate
@@ -372,7 +377,7 @@ estimate \cite{dersimonian}. The hardware results are not adjusted and are read 
 
 \section{Theory}\label{sec:theory}
 
-\subsection{Why the transform removes the first-order transition of the $p$-spin model}
+\subsection{Why the transform removes the first-order transition of the \texorpdfstring{$p$}{p}-spin model}
 
 In the $p$-spin model $C=-Nm^p$ with magnetization $m$, and with the driver $-\frac1N\sum_iX_i$ the
 semiclassical energy per spin is $-(1-s)\sqrt{1-m^2}+s\,\tilde f(m)$. The driver's ground state sits at $m=0$,
@@ -671,7 +676,7 @@ $p=2\times10^{-11}$).
 
 \emph{CVaR training.} Training on $\mathrm{CVaR}_{0.25}$ instead of the mean raises $P_{\rm opt}$ of the standard
 circuit by 1.42 ($p=8.4\times10^{-8}$) and of the log-rank circuit by 1.72 ($p=4.2\times10^{-6}$), over 56
-instance, depth and seed pairs each, and both survive the adjustment. At $\eta=0.1$ the gains are smaller, 1.26
+instance and depth pairs each, and both survive the adjustment. At $\eta=0.1$ the gains are smaller, 1.26
 and 1.40, and do not survive it. For the pipe surrogate CVaR does nothing at $\eta=0.25$ (0.95, $p=0.37$) and hurts
 at $\eta=0.1$ (0.65, adjusted $p=0.006$). The rank in
 the loss and the rank in the Hamiltonian do not add up. Once the phase layer favours the best solutions, CVaR
@@ -694,8 +699,8 @@ Tunnel with $k=4$, the test network with $k=6$). Over all shots, the quantity th
 penalty circuit at its best $\rho$ puts 7.8, 18.9 and 18.2 times less probability on the optimum than the
 standard XY circuit at $p=1$, 2 and 4 on the binding instances, and 4.0, 3.4 and 1.7 times less on the slack
 ones, with the XY circuit ahead on every instance at every depth (geometric means). Against the pipe surrogate
-the factors are 56 to 107 and 9 to 28, and training both on $\mathrm{CVaR}_{0.1}$ gives 13 to 20 on binding
-instances. Five pairs cannot give a signed-rank $p$ below 0.0625, so these are counts, outside the Holm family.
+the factors are 56 to 107 and 9 to 28, and with the standard XY and penalty circuits both trained on $\mathrm{CVaR}_{0.1}$ the factor is 13
+to 20 on binding instances. Five pairs cannot give a signed-rank $p$ below 0.0625, so these are counts, outside the Holm family.
 On binding instances the best $\rho$ is always below the threshold (Figure~\ref{fig:pen}b), $0.25\rho^*$ or
 $0.5\rho^*$ in 14 of 15 instance and depth pairs and $0.9\rho^*$ in the other, where the lowest state of $C_\rho$ is
 infeasible. A depth-4 circuit is far from that state anyway, and a small
@@ -775,9 +780,9 @@ block and regime). The penalty circuits kept as many feasible shots as their mod
 feasible fraction is set by the algorithm, not by the noise. M3 changed $P_{\rm opt}$ by 2 to 6\% in the median,
 so readout error is not where the probability goes. Leaving $\F$ takes an error in the two-qubit gates, most of
 which are in the Dicke-state preparation. After post-selection the XY arms beat uniform sampling of $\F$
-(one-sided binomial test, $p<0.01$) on 4 of the 6 binding instances in every block. They fail on the two
-12-junction instances with $k=3$, where they sit at or below the uniform level of 0.0045, as the noisy
-simulation predicted.
+(one-sided binomial test, $p<0.01$) on 3 or 4 of the 6 binding instances in every block, and never on the two
+12-junction instances with $k=3$, where their $P_{\rm opt}$ stays between 0 and 0.009, around the uniform
+level of 0.0045, as the noisy simulation predicted.
 
 The circuits reproduce, and the comparisons between arms do not. Across the 100 circuits the post-selected
 $P_{\rm opt}$ of the two Fez blocks has rank correlation 0.86 and a geometric-mean ratio of 0.97, and Marrakesh
@@ -800,7 +805,7 @@ shots), unlike the factor of 8 to 19 at 20 junctions in E3, and on the device th
 size more than by the phase layer.
 
 
-\section{Discussion}\label{sec:discussion}
+\section{Discussion and conclusion}\label{sec:discussion}
 
 \emph{Where the information sits.} The transform's advantage over the concave controls lives in the lowest levels
 of the spectrum. Plain binned SAMC estimates the bulk well and still ties the best control, and running it ten
@@ -852,6 +857,23 @@ settings were at the edges of their pilot grids. The hardware comparison rests o
 with intervals and no adjustment, and the penalty arm was compared at its best $\rho$ chosen with knowledge of $\rho^*$, which favours
 it.
 
+\emph{Extensions.} Four directions follow. The first is to test the explanation offered above for the
+surrogate, by comparing the spectra of eigenvalue differences of the two phase layers and the landscapes they
+give at depths 1 to 8. The second is size. Matrix product state simulation of the ring-mixer circuits at low
+depth could take the trained comparison from $5\times10^4$ feasible states to networks of 30 to 100 junctions.
+The third is unequal sensor weights, for which the feasible set is a knapsack rather than $\F$. SAMC on a
+two-dimensional grid of cost and weight bins would estimate the joint density of states $g(E,W)$, and summing
+it over the feasible weights gives the transform. The fourth is the circuit. Most two-qubit gates of the XY
+circuits prepare the Dicke state, so a shallower preparation, or a constraint-preserving mixer built from the
+device's native couplings, is what the phase layer needs before its effect can show on hardware.
+
+\emph{Conclusion.} Weighting the cost by the inverse of its density of states, the idea behind multicanonical
+sampling, carries over to the quantum algorithm. It makes the $p$-spin transition continuous and widens the
+minimum gap on water networks with the complete-graph mixer. SAMC supplies it without being given the optimum
+once an archive makes the bottom of the estimate exact, and a quadratic fit puts it into a circuit of standard
+size. On present devices at depths 1 and 2 the gain is within the noise, and seeing that needed replicate runs
+pooled as random blocks.
+
 {\small
 \label{refs:start}\begin{thebibliography}{99}
 \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
@@ -892,6 +914,8 @@ transitions. \emph{Phys. Rev. Lett.} 68:9, 1992.
 states. \emph{Phys. Rev. Lett.} 86:2050, 2001.
 \bibitem{samc} F. Liang, C. Liu, R. J. Carroll. Stochastic approximation in Monte Carlo computation. \emph{J. Amer.
 Statist. Assoc.} 102:305--320, 2007.
+\bibitem{numba} S. K. Lam, A. Pitrou, S. Seibert. Numba: a LLVM-based Python JIT compiler. \emph{Proc. Second
+Workshop on the LLVM Compiler Infrastructure in HPC}, 2015.
 \bibitem{csgld} W. Deng, G. Lin, F. Liang. A contour stochastic gradient Langevin dynamics algorithm for simulations
 of multi-modal distributions. \emph{NeurIPS}, 2020.
 \bibitem{spall} J. C. Spall. Multivariate stochastic approximation using a simultaneous perturbation gradient
@@ -905,6 +929,7 @@ functions by linear interpolation. In \emph{Advances in Optimization and Numeric
 algorithm. \emph{Quantum} 5:491, 2021.
 \bibitem{tibshirani} R. Tibshirani. Regression shrinkage and selection via the lasso. \emph{J. R. Stat. Soc. B}
 58:267--288, 1996.
+\bibitem{meinshausen} N. Meinshausen. Relaxed Lasso. \emph{Comput. Statist. Data Anal.} 52:374--393, 2007.
 \bibitem{zobrist} A. L. Zobrist. A new hashing method with application for game playing. Technical Report 88,
 Computer Sciences Department, University of Wisconsin, 1970.
 \bibitem{horn} R. A. Horn, C. R. Johnson. \emph{Matrix Analysis}, 2nd ed. Cambridge University Press, 2013.
@@ -914,6 +939,11 @@ adiabatic quantum computation. \emph{IEEE QCE}, 2021. arXiv:2108.04075.
 \url{https://uknowledge.uky.edu/wdsrd/}
 \bibitem{gallo} G. Gallo, P. L. Hammer, B. Simeone. Quadratic knapsack problems. \emph{Math. Programming Study}
 12:132--149, 1980.
+\bibitem{gurobi} Gurobi Optimization, LLC. Gurobi Optimizer Reference Manual, version 13.0, 2025.
+\bibitem{scipy} P. Virtanen et al. SciPy 1.0: fundamental algorithms for scientific computing in Python.
+\emph{Nature Methods} 17:261--272, 2020.
+\bibitem{sklearn} F. Pedregosa et al. Scikit-learn: machine learning in Python. \emph{J. Mach. Learn. Res.}
+12:2825--2830, 2011.
 \bibitem{qiskit} A. Javadi-Abhari et al. Quantum computing with Qiskit. arXiv:2405.08810, 2024.
 \bibitem{bonet} X. Bonet-Monroig, R. Sagastizabal, M. Singh, T. E. O'Brien. Low-cost error mitigation by symmetry
 verification. \emph{Phys. Rev. A} 98:062339, 2018.

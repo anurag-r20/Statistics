@@ -108,18 +108,22 @@ def fig_e1() -> None:
 
     # (b) where the ground state sits: classical minimizer against the quantum ground state at N = 4096
     ax = axes[1]
-    for alpha, c, label in [(None, GREY, "standard"), (1.0, S1, r"$\alpha=1$")]:
+    for alpha, c in [(None, GREY), (1.0, S1)]:
         path = MF.classical_path(MF.pspin_landscape(3, alpha), n_s=801, n_x=8001)
-        ax.plot(path.s, path.x_star, color=c, label=label)
+        ax.plot(path.s, path.x_star, color=c)
     ax.plot(mag.s[::4], mag.m_quantum[::4], ls="none", marker="o", ms=3.2, color=S1, **RING,
-            label=r"$\alpha=1$, $N=4096$")
+            label=r"$N=4096$")
     ax.axvline(MF.s_star(1.0), color=AXIS, lw=0.6)
     ax.text(MF.s_star(1.0) - 0.02, 0.93, r"$s^*$", fontsize=7, color=INK2, ha="right")
+    # lines labelled directly: every free corner is narrower than a three-entry legend
+    ax.text(0.635, 0.45, "standard", fontsize=7, color=INK2, ha="left", va="center")
+    ax.text(MF.s_star(1.0) - 0.03, 0.55, r"$\alpha=1$", fontsize=7, color=INK2, ha="right", va="center")
     ax.set_xlabel("$s$")
     ax.set_ylabel("magnetization of the minimum")
     ax.set_xlim(0, 1)
     ax.set_ylim(-0.03, 1.05)
-    ax.legend(loc="upper left", bbox_to_anchor=(0.0, 0.86), handlelength=1.4, borderaxespad=0.2)
+    ax.legend(loc="upper left", bbox_to_anchor=(0.0, 0.86), handlelength=0.6, handletextpad=0.3, borderpad=0.1,
+              borderaxespad=0.2)
     ax.set_title("minimizer and ground state", loc="left", color=INK)
     panel(ax, "b")
 
