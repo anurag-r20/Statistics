@@ -1,4 +1,5 @@
-"""Summary tables for the noisy simulation of E4 (Results/e4/summary.md) from the rows of run_e4_sim.py.
+"""Summary tables for E4 (Results/e4/summary.md): the noisy simulation (run_e4_sim.py) and the hardware blocks
+(run_e4_hw.py).
 
     .venv/bin/python Project/Scripts/summarize_e4.py
 
@@ -6,6 +7,13 @@ Instances are split by regime (Results/thresholds: slack when rho* < 0, so the p
 circuit is unconstrained QAOA on C). Ratios to the standard arm are paired over instances (geometric mean). The
 uniform baseline is the P_opt of drawing x uniformly from F_k, (number of optima) / |F_k|; each noisy post-selected
 P_opt is tested against it with a one-sided binomial test on the post-selected shots.
+
+Each hardware block is compared with the noisy simulation of the same circuits on its own device's noise model
+(noisy_sim.jsonl for fake_fez, noisy_sim_fake_<device>.jsonl for the others). Within a block the arms of an
+instance share one job, so arm / standard ratios are paired within a job, and their shot-bootstrap intervals hold
+the device fixed. Between blocks the calibration and the qubit layout change; Cochran's Q over all (regime, depth,
+arm) cells tests whether the blocks differ by more than shot noise, and the blocks are pooled with a random effect
+whose variance tau^2, shared by all cells, is the DerSimonian-Laird moment estimate summed over cells.
 """
 
 from __future__ import annotations
@@ -15,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import binomtest
+from scipy.stats import binomtest, chi2, spearmanr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -66,73 +74,148 @@ def boot_post(hits: np.ndarray, shots: np.ndarray, rng: np.random.Generator) -> 
     return smoothed(draws, shots[:, None])
 
 
-def paired_rows(dr: pd.DataFrame, hit_col: str, shot_col: str, rng: np.random.Generator) -> list[list]:
-    """Each arm over the standard arm, paired by (block, instance), so arms are compared within one job."""
+def block_cells(dr: pd.DataFrame, hit_col: str, shot_col: str, rng: np.random.Generator) -> dict[str, dict]:
+    """One block at one depth: each arm over the standard arm, paired by instance (one job), as the log of the
+    geometric mean of smoothed ratios, its shot-bootstrap sd and 95% interval, and how many instances are above 1."""
+    units = sorted(dr.name.unique())
+    draws = {}
+    for a in ARMS:
+        x = dr[dr.arm == a].set_index("name").loc[units]
+        hits, shots = x[hit_col].to_numpy(), x[shot_col].to_numpy()
+        draws[a] = (smoothed(hits, shots), boot_post(hits, shots, rng))
+    out = {}
+    for a in ARMS[1:]:
+        point = draws[a][0] / draws["std"][0]
+        logs = np.mean(np.log(draws[a][1] / draws["std"][1]), axis=0)
+        out[a] = dict(y=float(np.mean(np.log(point))), se=float(logs.std()), above=int(np.sum(point > 1)),
+                      n=len(point), lo=float(np.exp(np.percentile(logs, 2.5))),
+                      hi=float(np.exp(np.percentile(logs, 97.5))))
+    return out
+
+
+def random_effects(cells: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Pool the blocks of each (regime, p, arm) cell with a between-block variance tau^2 shared by all cells (three
+    blocks are too few to estimate it per cell): the DerSimonian-Laird moment estimate from Cochran's Q summed over
+    cells, Q = sum_cells sum_b w_b (y_b - ybar_w)^2 with w_b = 1 / se_b^2, which is chi-square on sum (blocks - 1)
+    degrees of freedom when tau^2 = 0."""
+    Q = df = C = 0.0
+    for _, g in cells.groupby(["regime", "p", "arm"]):
+        w = 1 / g.se ** 2
+        yw = (w * g.y).sum() / w.sum()
+        Q += (w * (g.y - yw) ** 2).sum()
+        df += len(g) - 1
+        C += w.sum() - (w ** 2).sum() / w.sum()
+    tau2 = max(0.0, (Q - df) / C) if C else 0.0
     rows = []
-    for p in sorted(dr.p.unique()):
-        dp = dr[dr.p == p].assign(unit=lambda x: x.block.astype(str) + "|" + x.name)
-        units = sorted(dp.unit.unique())
-        draws = {}
-        for a in ARMS:
-            x = dp[dp.arm == a].set_index("unit").loc[units]
-            hits, shots = x[hit_col].to_numpy(), x[shot_col].to_numpy()
-            draws[a] = (smoothed(hits, shots), boot_post(hits, shots, rng))
-        for a in ARMS[1:]:
-            point = draws[a][0] / draws["std"][0]
-            gm = np.exp(np.mean(np.log(draws[a][1] / draws["std"][1]), axis=0))
-            lo, hi = np.percentile(gm, [2.5, 97.5])
-            rows.append([a, p, geo_text(point), f"{lo:.2f} to {hi:.2f}"])
-    return rows
+    for (reg, p, a), g in cells.groupby(["regime", "p", "arm"]):
+        w = 1 / (g.se ** 2 + tau2)
+        m, sd = (w * g.y).sum() / w.sum(), 1 / np.sqrt(w.sum())
+        rows.append(dict(regime=reg, p=p, arm=a, est=np.exp(m), lo=np.exp(m - 1.96 * sd), hi=np.exp(m + 1.96 * sd)))
+    return pd.DataFrame(rows), dict(Q=Q, df=int(df), p=float(chi2.sf(Q, df)) if df else float("nan"),
+                                    tau=float(np.sqrt(tau2)), se=float(cells.se.median()))
 
 
-def hardware_lines(sim: pd.DataFrame, t: pd.DataFrame) -> list[str]:
-    """Block results on the device against the noisy simulation of the same circuits, by regime."""
+def hardware_lines(sims: pd.DataFrame) -> list[str]:
+    """The hardware blocks against the noisy simulation of the same circuits on each block's own device, block by
+    block and pooled over blocks, by regime."""
     h = pd.read_json(RESULTS / "hardware.jsonl", lines=True)
+    h["device"] = h.backend.str.replace("ibm_", "fake_", regex=False)
     h["uniform"] = h.name.map(uniform_baseline(h.name.unique()))
     h["post_shots"] = np.round(h.hw_feasible_fraction * h.shots).astype(int)
     h["post_hits"] = np.round(h.hw_p_opt_post * h.post_shots).astype(int)
     h["all_hits"] = np.round(h.hw_p_opt * h.shots).astype(int)
     h["p_vs_uniform"] = [binomtest(k, m, q, alternative="greater").pvalue if m else np.nan
                          for k, m, q in zip(h.post_hits, h.post_shots, h.uniform)]
-    s = sim.set_index(["name", "arm", "p"])
-    key = list(zip(h.name, h.arm, h.p))
+    s = sims.set_index(["name", "arm", "p", "device"])
+    key = list(zip(h.name, h.arm, h.p, h.device))
     h["sim_post"] = s.loc[key, "noisy_p_opt_post"].to_numpy()
     h["sim_feas"] = s.loc[key, "noisy_feasible_fraction"].to_numpy()
-    usage = h.groupby("job_id").qpu_seconds_job.first()
+    h["xy"] = h.arm != "penalty"
+    jobs = pd.read_json(RESULTS / "ibm_jobs.jsonl", lines=True)
+    when = jobs[~jobs.local.astype(bool)].groupby("block").time.min()
+    blocks = sorted(h.block.unique())
+    name_of = {b: f"{h[h.block == b].backend.iloc[0]} {str(when[b])[:10]}" for b in blocks}
+
     lines = ["## Hardware", "",
-             f"Backend {', '.join(sorted(h.backend.unique()))}, block(s) {', '.join(map(str, sorted(h.block.unique())))}: "
-             f"{len(h)} circuits of {int(h.shots.iloc[0])} shots in {h.job_id.nunique()} jobs, "
-             f"{usage.sum():.0f} QPU seconds charged to the jobs ({usage.min():.0f} to {usage.max():.0f} a job). "
-             "M3: readout-mitigated quasi-probabilities, projected to the nearest probability distribution.", ""]
+             "M3: readout-mitigated quasi-probabilities, projected to the nearest probability distribution. Every "
+             "block runs the same 100 circuits (rebuilt from noisy_sim.jsonl), transpiled for its device.", ""]
+    rows = []
+    for b, x in h.groupby("block"):
+        usage = x.groupby("job_id").qpu_seconds_job.first()
+        rows.append([b, x.backend.iloc[0], str(when[b])[:16], len(x), x.job_id.nunique(),
+                     f"{usage.sum():.0f} ({usage.min():.0f} to {usage.max():.0f} a job)"])
+    lines += table(["block", "backend", "submitted", "circuits", "jobs", "QPU seconds"], rows)
+
+    rows = []
+    for (b, reg), x in h.groupby(["block", "regime"]):
+        xy, pen = x[x.xy], x[~x.xy]
+        arm_feas = xy.groupby(["arm", "p"]).hw_feasible_fraction.median()
+        arm_sim = xy.groupby(["arm", "p"]).sim_feas.median()
+        m3 = np.abs(x.hwm3_p_opt_post / x.hw_p_opt_post - 1).replace(np.inf, np.nan)
+        rows.append([b, reg, f"{arm_feas.min():.2f} to {arm_feas.max():.2f}",
+                     f"{arm_sim.min():.2f} to {arm_sim.max():.2f}",
+                     f"{pen.hw_feasible_fraction.median():.2f}", f"{pen.sim_feas.median():.2f}",
+                     f"{(xy.hw_p_opt_post / xy.sim_post).median():.2f}",
+                     f"{(pen.hw_p_opt_post / pen.sim_post).median():.2f}", f"{m3.median():.3f}"])
+    lines += ["Device against the noisy simulation on its own device's noise model. Feasible fraction: medians over "
+              "instances, range over the four XY arms and two depths. Device / sim: median over circuits of the "
+              "post-selected P_opt ratio. M3: median relative change of post-selected P_opt.", ""] + \
+        table(["block", "regime", "XY feasible", "XY feasible (sim)", "penalty feasible", "penalty feasible (sim)",
+               "XY device / sim", "penalty device / sim", "M3 change"], rows)
+
+    rows = []
+    for (reg, a, p), x in h.groupby(["regime", "arm", "p"]):
+        rows.append([reg, a, p] + [f"{int((g.p_vs_uniform < 0.01).sum())}/{len(g)}" for _, g in x.groupby("block")])
+    lines += ["Instances whose post-selected samples beat uniform sampling of F_k (one-sided binomial p < 0.01 on "
+              "the raw post-selected shots), by block:", ""] + \
+        table(["regime", "arm", "p"] + [f"block {b}" for b in blocks], rows)
+
+    k = ["name", "arm", "p"]
+    by = {b: x.set_index(k).sort_index() for b, x in h.groupby("block")}
+    lines += ["Block against block, the same 100 circuits (post-selected P_opt with half-count smoothing):", ""]
+    for b in blocks[1:]:
+        A, B = by[b], by[b - 1].loc[by[b].index]
+        sa, sb = smoothed(A.post_hits, A.post_shots), smoothed(B.post_hits, B.post_shots)
+        fr = A.hw_feasible_fraction / B.hw_feasible_fraction
+        xy = A.index.get_level_values("arm") != "penalty"
+        lines.append(f"- block {b} ({name_of[b]}) / block {b - 1} ({name_of[b - 1]}): geometric mean "
+                     f"{np.exp(np.mean(np.log(sa / sb))):.2f}, rank correlation {spearmanr(sa, sb)[0]:.2f}; "
+                     f"feasible fraction ratio median {np.median(fr[xy]):.2f} (XY), {np.median(fr[~xy]):.2f} "
+                     f"(penalty), rank correlation {spearmanr(A.hw_feasible_fraction, B.hw_feasible_fraction)[0]:.2f}")
+    lines.append("")
+
     rng = np.random.default_rng(546)
-    for regime, dr in h.groupby("regime"):
-        lines += [f"### {regime.capitalize()} instances ({dr.name.nunique()})", "",
-                  "Medians over instances. Post: shots with |x| = k only. Beats uniform: one-sided binomial p < 0.01 "
-                  "on the raw post-selected shots. Device / sim: hardware over the noisy simulation of the same "
-                  "circuit (fake_fez).", ""]
-        rows = []
-        for (a, p), x in dr.groupby(["arm", "p"]):
-            rows.append([a, p, f"{x.hw_feasible_fraction.median():.2f}", f"{x.sim_feas.median():.2f}",
-                         f"{x.hw_p_opt_post.median():.3f}", f"{x.hwm3_p_opt_post.median():.3f}",
-                         f"{x.sim_post.median():.3f}", f"{(x.hw_p_opt_post / x.sim_post).median():.2f}",
-                         f"{(x.hw_p_opt_post / x.uniform).median():.1f}",
-                         f"{int((x.p_vs_uniform < 0.01).sum())}/{len(x)}",
-                         f"{x.hw_approx_ratio_post.median():.3f}"])
-        lines += table(["arm", "p", "feasible fraction", "sim feasible fraction", "P_opt post", "P_opt post (M3)",
-                        "sim P_opt post", "device / sim", "post / uniform", "beats uniform", "approx. ratio post"],
-                       rows)
-        lines += ["Post-selected P_opt over the standard arm on the device, paired over instances and blocks (geometric "
-                  "mean of ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the "
-                  f"geometric mean, {BOOT} draws):", ""] + \
-            table(["arm", "p", "ratio", "95% interval"], paired_rows(dr, "post_hits", "post_shots", rng))
-        lines += ["P_opt over all shots (what a time to solution counts) over the standard arm on the device, the "
-                  "same way:", ""] + \
-            table(["arm", "p", "ratio", "95% interval"], paired_rows(dr, "all_hits", "shots", rng))
-        per = dr.pivot_table(index="name", columns=["arm", "p"], values="hw_p_opt_post")
-        lines += ["Device post-selected P_opt per instance (uniform baseline in the last column):", ""] + \
-            table(["instance"] + [f"{a} p={p}" for a, p in per.columns] + ["uniform"],
-                  [[n.replace("synthetic_wdn_", "syn_")] + [f"{v:.3f}" for v in row] +
-                   [f"{dr[dr.name == n].uniform.iloc[0]:.4f}"] for n, row in per.iterrows()])
+    fez = [b for b in blocks if h[h.block == b].backend.iloc[0] == "ibm_fez"]
+    for hit, shot, what in [("post_hits", "post_shots", "Post-selected P_opt"),
+                            ("all_hits", "shots", "P_opt over all shots (what a time to solution counts)")]:
+        cells = pd.DataFrame([dict(regime=reg, block=b, p=p, arm=a, **c)
+                              for (reg, b, p), dp in h.groupby(["regime", "block", "p"])
+                              for a, c in block_cells(dp, hit, shot, rng).items()])
+        pooled, het = random_effects(cells)
+        _, het_fez = random_effects(cells[cells.block.isin(fez)])
+        lines += [f"### {what} over the standard arm", "",
+                  f"Between blocks: Cochran's Q = {het['Q']:.1f} on {het['df']} df (p = {het['p']:.2g}), common "
+                  f"between-block sd tau = {het['tau']:.3f} on the log scale against a median shot-bootstrap sd of "
+                  f"{het['se']:.3f}. The {len(fez)} ibm_fez blocks alone: Q = {het_fez['Q']:.1f} on {het_fez['df']} df "
+                  f"(p = {het_fez['p']:.2g}), tau = {het_fez['tau']:.3f}.", "",
+                  "Per block: geometric mean over instances (instances above 1) [95% shot-bootstrap interval, 4000 "
+                  "draws]. Pooled: random-effects estimate [95% interval].", ""]
+        for reg in sorted(h.regime.unique()):
+            rows = []
+            for (p, a), g in cells[cells.regime == reg].groupby(["p", "arm"]):
+                pr = pooled[(pooled.regime == reg) & (pooled.p == p) & (pooled.arm == a)].iloc[0]
+                rows.append([a, p] + [f"{np.exp(r.y):.2f} ({r.above}/{r.n}) [{r.lo:.2f}, {r.hi:.2f}]"
+                                      for r in g.sort_values("block").itertuples()] +
+                            [f"{pr.est:.2f} [{pr.lo:.2f}, {pr.hi:.2f}]"])
+            lines += [f"{reg.capitalize()} instances ({h[h.regime == reg].name.nunique()}):", ""] + \
+                table(["arm", "p"] + [f"block {b} ({name_of[b]})" for b in blocks] + ["pooled"], rows)
+
+    for reg, dr in h.groupby("regime"):
+        per = dr.pivot_table(index=["name", "block"], columns=["arm", "p"], values="hw_p_opt_post")
+        lines += [f"Device post-selected P_opt per instance and block, {reg} (uniform baseline in the last column):",
+                  ""] + table(["instance", "block"] + [f"{a} p={p}" for a, p in per.columns] + ["uniform"],
+                              [[n.replace("synthetic_wdn_", "syn_"), b] + [f"{v:.3f}" for v in row] +
+                               [f"{dr[dr.name == n].uniform.iloc[0]:.4f}"] for (n, b), row in per.iterrows()])
     return lines
 
 
@@ -198,8 +281,19 @@ def main() -> None:
     lines += ["## How much of the model's P_opt survives the noise (noisy post-selected / model post-selected, "
               "median; for the XY arms the model is all in F_k, so its post-selected P_opt is its P_opt)", ""] + \
         table(["arm", "p", "kept"], [[a, p, f"{v:.2f}"] for (a, p), v in ret.items()])
+    sims = pd.concat([d] + [pd.read_json(f, lines=True) for f in sorted(RESULTS.glob("noisy_sim_fake_*.jsonl"))])
+    lines += ["## The same circuits on other noise models", "",
+              "Post-selected P_opt over the standard arm, paired over instances (geometric mean, instances above 1), "
+              "and the median feasible fraction of the XY arms:", ""]
+    rows = []
+    for (dev, reg, p), x in sims.assign(regime=sims.name.map(t.regime)).groupby(["device", "regime", "p"]):
+        piv = x.pivot_table(index="name", columns="arm", values="noisy_p_opt_post")
+        feas = x[x.arm != "penalty"].groupby("arm").noisy_feasible_fraction.median()
+        rows.append([dev, reg, p] + [geo_text(piv[a] / piv["std"]) for a in ARMS[1:]] +
+                    [f"{feas.min():.2f} to {feas.max():.2f}"])
+    lines += table(["device", "regime", "p"] + list(ARMS[1:]) + ["XY feasible"], rows)
     if (RESULTS / "hardware.jsonl").exists():
-        lines += hardware_lines(d, t)
+        lines += hardware_lines(sims)
     (RESULTS / "summary.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

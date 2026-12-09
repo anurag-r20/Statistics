@@ -1,5 +1,5 @@
 % STAT 546 final project paper. Compile with pdfLaTeX (latexmk -pdf STAT546_Project_Paper.tex).
-% Draft of December 8, 2026. \pending{...} marks text that waits for a run; remove every one before submission.
+% Draft of December 9, 2026. \pending{...} marks text that waits for a run; remove every one before submission.
 \documentclass[10pt]{article}
 \usepackage[letterpaper,margin=0.9in,headheight=14pt]{geometry}
 \usepackage{lmodern}
@@ -61,9 +61,12 @@ solution. An archive of the lowest states the chain visits, which leaves the cha
 exact gap on every instance, including held-out instances of 593{,}775 states. A quadratic fitted to the
 transform on the pipe edges costs the same gates as standard QAOA, and at depth 8 with angles trained by
 simultaneous perturbation stochastic approximation (SPSA) its median probability of the optimum is 0.55, against
-0.07 for the standard cost (14 of 14 instances). On IBM Fez at depths 1 and 2 only a fifth to a third of the
-shots of these circuits stay feasible, the advantage falls within shot noise, and a post-selected penalty
-circuit with fewer gates does as well or better. \pending{trained penalty baseline}
+0.07 for the standard cost (14 of 14 instances). A trained penalty circuit, at its best penalty weight, finds
+the optimum 8 to 19 times less often than the standard XY circuit where the constraint binds (5 of 5
+instances). On IBM Fez and IBM Marrakesh at depths 1 and 2 only a fifth to two fifths of the shots of these
+circuits stay feasible. Three runs of the same 100 circuits differ by more than shot noise, and pooled over them
+no XY arm beats the standard one, while a penalty circuit with fewer gates is four times ahead where the
+constraint is slack.
 \end{abstract}
 
 \section{Introduction}
@@ -116,11 +119,14 @@ noise already contributes exceeds the injected one.
 into the training loss rather than the Hamiltonian. It helps the standard and log-rank circuits and does nothing
 for the surrogate. A penalty formulation needs a penalty above an exact threshold $\rho^*$, which I compute
 from Gurobi optima at a few cardinalities, and at $\rho^*$ the feasible solutions keep only a few percent of the
-scaled energy range. \pending{trained penalty QAOA}
-\item \emph{Hardware.} On IBM Fez a fifth to a third of the shots of the XY circuits stayed feasible, fewer
-than a noisy simulation of the device predicts. At depths 1 and 2 the surrogate's advantage over the standard
-cost is within shot noise, and a penalty circuit, much smaller where the constraint is slack, gives the best
-post-selected samples.
+scaled energy range. Trained, the penalty circuit does best below $\rho^*$ and still finds the optimum an
+order of magnitude less often than the XY circuits where the constraint binds.
+\item \emph{Hardware.} I ran the same 100 circuits three times, twice on IBM Fez a day apart and once on IBM
+Marrakesh. A fifth to two fifths of the shots of the XY circuits stayed feasible, fewer than noisy simulations
+of the devices predict. The comparisons between arms moved between runs by more than shot noise allows, so I
+pool the runs with a random block effect. Pooled, the surrogate's advantage over the standard cost is within
+noise at depths 1 and 2, and a penalty circuit, much smaller where the constraint is slack, gives the best
+samples there.
 \end{enumerate}
 
 The statistical tools are those of the course. SAMC estimates the density of states, the Robbins--Monro
@@ -143,6 +149,11 @@ For a network $G=(V,E)$ with $n=|V|$ junctions, $x_i=1$ places a sensor at junct
 \end{equation}
 Here $c_i$ is the normalized demand at junction $i$ plus a degree term and $w_{ij}\ge0$ is the edge
 betweenness of pipe $(i,j)$, so a pipe with no sensor at either end costs its betweenness \cite{speziali}. The
+graph is the network's topology. Every junction, reservoir and tank of the hydraulic model is a node (I call
+them all junctions), and every pipe, pump and valve is an undirected edge, with parallel links merged.
+Reservoirs and tanks have no demand, so a sensor there costs only its degree term, and 47 of the 90 real optima
+place one there. No flow direction, pipe length or hydraulic simulation enters $C$, and the synthetic networks
+have junctions only. The
 $c_i$ can be negative, because some real networks have negative demands. The instances come from my earlier
 code \cite{qopt}. There are 90 instances on 45 real networks with 12 to 964 junctions from the Water
 Distribution System Research Database \cite{wdsrd}, two budgets per network, and 100 synthetic instances from a
@@ -337,13 +348,15 @@ The hardware circuits prepare the Dicke state \cite{dicke}, apply one Trotter st
 (even edges, then odd ones), and a phase layer with one two-qubit $ZZ$ rotation per pipe, so the surrogate
 costs exactly what the standard cost does. The penalty circuit applies its all-pairs phase layer through a swap
 network. Every circuit is first run on Aer \cite{qiskit}, noiselessly (checked against the exact distribution)
-and with the noise model of the target device. Hardware block 1 has ten instances of 10 and 12 junctions, six
+and with the noise model of the target device. A hardware block has ten instances of 10 and 12 junctions, six
 binding and four slack, five arms (the standard cost, the log-rank surrogate, the square-root control, the
 standard circuit trained on $\mathrm{CVaR}_{0.1}$, and the penalty arm at its best $\rho$), and depths 1 and 2,
 which gives 100 circuits of 4000 shots. All arms of an instance run in one job in random order. The measures are
 the probability of the optimum $P_{\rm opt}$, the approximation ratio and the feasible fraction, over all shots
 and after keeping only shots with $|x|=k$, which for the XY arms is symmetry verification \cite{bonet}.
-Readout errors are mitigated with M3 \cite{nation}. Block 1 ran on \texttt{ibm\_fez} on December 8, 2026.
+Readout errors are mitigated with M3 \cite{nation}. I ran three blocks of the same circuits, on \texttt{ibm\_fez}
+on December 8 and 9, 2026, with a recalibration between them, and on \texttt{ibm\_marrakesh} on December 9, so
+that the spread between blocks shows how far one run speaks for the device.
 
 \subsection{Statistics}
 
@@ -351,8 +364,11 @@ Arms are compared in pairs on the same instances. I report the geometric mean of
 between two arms, its median and range, the number of instances where the ratio exceeds one, and the
 Wilcoxon signed-rank test on the log ratios. Within each experiment the $p$-values are adjusted by Holm's
 step-down method over every comparison the experiment reports, 22 in E2 and 49 in E3, and I call an effect
-significant when the adjusted value is below 0.05. Hardware arms are compared within jobs, with shot-bootstrap
-intervals for $P_{\rm opt}$ and no adjustment, since one block of ten instances is descriptive.
+significant when the adjusted value is below 0.05. On hardware the arms are compared within jobs. A shot
+bootstrap of the counts gives an interval for each block that holds the device fixed. Between blocks the
+calibration and the qubit layout change, so I test for heterogeneity with Cochran's $Q$ and pool the blocks
+with a random block effect whose variance, shared by all arm and depth cells, is the DerSimonian--Laird moment
+estimate \cite{dersimonian}. The hardware results are not adjusted and are read descriptively.
 
 \section{Theory}\label{sec:theory}
 
@@ -666,12 +682,32 @@ has little left to do, and discarding most of the samples only makes the loss no
 \includegraphics[width=\textwidth]{fig_pen.pdf}
 \caption{The penalty arm. (a) $\kappa(\rho^*)$, the share of the penalty arm's scaled energy range left to the
 feasible solutions at the exact threshold, on the 99 binding instances. (b) Trained penalty QAOA (SPSA on the mean
-loss, transverse-field mixer) over the trained standard XY arm at the same depth, geometric mean over the binding
-E3 instances with $n\le20$, on the grid of $\rho$. \pending{final penalty run}}
+loss, transverse-field mixer) over the trained standard XY arm at the same depth, geometric mean of the ratio
+of median $P_{\rm opt}$ over the five binding E3 instances with $n\le20$, on the grid of $\rho$.}
 \label{fig:pen}
 \end{figure}
 
-\emph{The penalty arm.} \pending{trained penalty QAOA across its grid, Results/e3/penalty.jsonl, Figure~\ref{fig:pen}b}
+\emph{The penalty arm.} I trained the penalty circuit with SPSA (three seeds, the per-run budget of the XY arms) at
+every $\rho$ of its grid on the E3 instances with $n\le20$. Five bind (four 20-junction synthetic networks and
+the test network with $k=3$) and four are slack (Nineteen Pipe and Modified Nineteen Pipe with $k=7$, New York
+Tunnel with $k=4$, the test network with $k=6$). Over all shots, the quantity the time to solution counts, the
+penalty circuit at its best $\rho$ puts 7.8, 18.9 and 18.2 times less probability on the optimum than the
+standard XY circuit at $p=1$, 2 and 4 on the binding instances, and 4.0, 3.4 and 1.7 times less on the slack
+ones, with the XY circuit ahead on every instance at every depth (geometric means). Against the pipe surrogate
+the factors are 56 to 107 and 9 to 28, and training both on $\mathrm{CVaR}_{0.1}$ gives 13 to 20 on binding
+instances. Five pairs cannot give a signed-rank $p$ below 0.0625, so these are counts, outside the Holm family.
+On binding instances the best $\rho$ is always below the threshold (Figure~\ref{fig:pen}b), $0.25\rho^*$ or
+$0.5\rho^*$ in 14 of 15 instance and depth pairs and $0.9\rho^*$ in the other, where the lowest state of $C_\rho$ is
+infeasible. A depth-4 circuit is far from that state anyway, and a small
+penalty leaves more of the range to $C$. Above $\rho^*$, $P_{\rm opt}$ falls as $\kappa(\rho)$ shrinks, by 1.4 to
+6.4 times from $1.1\rho^*$ to $\rho_{\rm det}$ at $p=4$, and with $\rho\ge1.1\rho^*$, the choice open without the
+oracle, the standard circuit is 23 to 79 times ahead. On slack instances the best $\rho$ is 0 to
+$0.03\rho_{\rm det}$, close to the unconstrained circuit on $C$. At its best $\rho$ the penalty circuit keeps 11 to 36\% of
+its shots in $\F$. Post-selection reverses the comparison only at $\rho=0$ on binding instances, where under 3\%
+of the shots are feasible and those few hold the optimum 1.3 to 2.1 times as often as the standard circuit's
+shots. At $\rho\ge1.1\rho^*$ the standard circuit stays 8 to 31 times ahead after post-selection. Without noise
+and at equal depth, then, the constraint-preserving circuit wins clearly, and on the device the question becomes
+one of circuit size.
 
 \subsection{E4. Noise and hardware}
 
@@ -684,28 +720,39 @@ simulation of the transpiled circuits agrees with the statevector model ($|z|\le
 \begin{table}[!htbp]
 \small
 \centering
-\begin{tabular}{@{}llllll@{}}
+\begin{tabular}{@{}lllllll@{}}
 \toprule
-& & \multicolumn{2}{c}{Binding (6 instances)} & \multicolumn{2}{c}{Slack (4 instances)} \\
-\cmidrule(lr){3-4}\cmidrule(lr){5-6}
-Arm & $p$ & Noisy sim. & Device [95\% interval] & Noisy sim. & Device [95\% interval] \\
+& & Noisy sim. & \multicolumn{3}{c}{Device, by block} & \\
+\cmidrule(lr){4-6}
+Arm & $p$ & (Fez model) & Fez, Dec 8 & Fez, Dec 9 & Marrakesh & Pooled [95\% interval] \\
 \midrule
-Log-rank surrogate & 1 & 1.21 (6) & 1.24 [0.80, 1.90] & 0.96 (0) & 1.09 [0.85, 1.41] \\
- & 2 & 1.13 (4) & 0.85 [0.57, 1.28] & 1.05 (2) & 1.15 [0.88, 1.49] \\
-Square-root control & 1 & 1.22 (6) & 1.02 [0.64, 1.64] & 1.05 (3) & 1.19 [0.93, 1.52] \\
- & 2 & 1.00 (4) & 0.76 [0.58, 1.22] & 1.23 (3) & 1.00 [0.75, 1.33] \\
-Standard, CVaR$_{0.1}$ & 1 & 1.15 (6) & 0.72 [0.50, 1.27] & 0.93 (2) & 0.96 [0.73, 1.26] \\
- & 2 & 1.28 (5) & 0.64 [0.42, 0.99] & 0.97 (1) & 0.96 [0.73, 1.25] \\
-Penalty, best $\rho$ & 1 & 1.97 (4) & 1.45 [1.07, 2.42] & 3.73 (4) & 4.10 [3.37, 5.09] \\
- & 2 & 2.67 (4) & 0.97 [0.67, 1.40] & 3.99 (4) & 5.33 [4.36, 6.66] \\
+\multicolumn{7}{@{}l}{\emph{Binding instances (6)}} \\
+Log-rank surrogate & 1 & 1.21 & 1.24 & 1.02 & 1.09 & 1.10 [0.84, 1.44] \\
+ & 2 & 1.13 & 0.85 & 1.39 & 1.06 & 1.07 [0.81, 1.43] \\
+Square-root control & 1 & 1.22 & 1.02 & 1.08 & 1.08 & 1.06 [0.81, 1.40] \\
+ & 2 & 1.00 & 0.76 & 1.76 & 1.24 & 1.16 [0.87, 1.54] \\
+Standard, CVaR$_{0.1}$ & 1 & 1.15 & 0.72 & 0.86 & 1.01 & 0.87 [0.66, 1.15] \\
+ & 2 & 1.28 & 0.64 & 1.74 & 1.14 & 1.08 [0.81, 1.45] \\
+Penalty, best $\rho$ & 1 & 1.97 & 1.45 & 0.85 & 1.21 & 1.14 [0.87, 1.48] \\
+ & 2 & 2.67 & 0.97 & 1.55 & 1.16 & 1.19 [0.90, 1.57] \\
+\multicolumn{7}{@{}l}{\emph{Slack instances (4)}} \\
+Log-rank surrogate & 1 & 0.96 & 1.09 & 0.78 & 1.12 & 1.00 [0.81, 1.24] \\
+ & 2 & 1.05 & 1.15 & 1.11 & 1.18 & 1.15 [0.92, 1.42] \\
+Square-root control & 1 & 1.05 & 1.19 & 1.03 & 1.21 & 1.15 [0.93, 1.42] \\
+ & 2 & 1.23 & 1.00 & 1.07 & 1.27 & 1.12 [0.90, 1.39] \\
+Standard, CVaR$_{0.1}$ & 1 & 0.93 & 0.96 & 1.16 & 1.01 & 1.04 [0.84, 1.29] \\
+ & 2 & 0.97 & 0.96 & 1.34 & 1.11 & 1.13 [0.91, 1.40] \\
+Penalty, best $\rho$ & 1 & 3.73 & 4.10 & 5.10 & 4.16 & 4.41 [3.63, 5.37] \\
+ & 2 & 3.99 & 5.33 & 2.67 & 4.65 & 4.16 [3.39, 5.10] \\
 \addlinespace
-\multicolumn{2}{@{}l}{Feasible fraction, XY arms} & 0.33 to 0.46 & 0.20 to 0.22 & 0.40 to 0.51 & 0.24 to 0.30 \\
+\multicolumn{2}{@{}l}{Feasible fraction, XY arms} & 0.33 to 0.51 & 0.20 to 0.30 & 0.23 to 0.29 & 0.28 to 0.38 & \\
 \bottomrule
 \end{tabular}
-\caption{E4. Post-selected $P_{\rm opt}$ over the standard arm, geometric means over instances. Noisy simulation
-uses the fake\_fez noise model (instances above one in parentheses); device ratios use half-count smoothing,
-with 95\% shot-bootstrap intervals of the geometric mean (4000 draws). The last row gives the medians of the
-fraction of shots with $|x|=k$.}
+\caption{E4. Post-selected $P_{\rm opt}$ over the standard arm, geometric means over instances. The noisy
+simulation uses the fake\_fez noise model. Each device column is one block of the same 100 circuits (half-count
+smoothing), and the last column pools the three blocks with a random block effect. The last row gives the
+medians of the fraction of shots with $|x|=k$ over the XY arms and both depths, which the Marrakesh noise model
+puts at 0.42 to 0.56.}
 \label{tab:e4}
 \end{table}
 
@@ -713,31 +760,44 @@ fraction of shots with $|x|=k$.}
 \centering
 \includegraphics[width=\textwidth]{fig_e4.pdf}
 \caption{E4. Device against the noisy simulation of the same transpiled circuit on the device's noise model, one
-point per circuit, with equality as the grey line. (a) Fraction of shots with $|x|=k$. (b) Post-selected
+point per circuit and block, with equality as the grey line. (a) Fraction of shots with $|x|=k$. (b) Post-selected
 $P_{\rm opt}$, with circuits that had no hit drawn at $10^{-4}$.}
 \label{fig:e4}
 \end{figure}
 
 In the noisy simulation the XY circuits keep 33 to 51\% of their shots in $\F$, and the surrogate's advantage
 over the standard cost shrinks from its noiseless value but survives on binding instances (1.21 at $p=1$ on 6 of
-6 after post-selection). Block 1 ran on \texttt{ibm\_fez} on December 8, 2026, with 100 circuits of 4000 shots in
-ten jobs, one per instance with its arms in random order, using 132 QPU seconds and an M3 calibration of the 34
-measured qubits. The device was noisier than its model (Table~\ref{tab:e4}, Figure~\ref{fig:e4}). The XY circuits kept only 20 to 30\%
-of their shots in $\F$, and their post-selected $P_{\rm opt}$ was 0.45 to 0.80 of the simulated value. M3 changed
-$P_{\rm opt}$ by a few percent at most, so readout error is not where the probability goes. Leaving $\F$ takes
-an error in the two-qubit gates, most of which are in the Dicke-state preparation.
+6 after post-selection). The Marrakesh noise model predicts the same pattern. Each block used 132 to 139 QPU
+seconds in ten jobs. Every device was noisier than its model (Table~\ref{tab:e4}, Figure~\ref{fig:e4}). The XY
+circuits kept 20 to 30\% of their shots in $\F$ on Fez and 28 to 38\% on Marrakesh, against 33 to 51\% and 42 to
+56\% in the models, and their post-selected $P_{\rm opt}$ was 0.56 to 0.74 of the simulated value (medians by
+block and regime). The penalty circuits kept as many feasible shots as their models predict, because their
+feasible fraction is set by the algorithm, not by the noise. M3 changed $P_{\rm opt}$ by 2 to 6\% in the median,
+so readout error is not where the probability goes. Leaving $\F$ takes an error in the two-qubit gates, most of
+which are in the Dicke-state preparation. After post-selection the XY arms beat uniform sampling of $\F$
+(one-sided binomial test, $p<0.01$) on 4 of the 6 binding instances in every block. They fail on the two
+12-junction instances with $k=3$, where they sit at or below the uniform level of 0.0045, as the noisy
+simulation predicted.
 
-After post-selection the XY arms beat uniform sampling of $\F$ (one-sided binomial test, $p<0.01$) on 3 or 4
-of the 6 binding instances and 3 or 4 of the 4 slack ones. They fail on the two 12-junction instances with
-$k=3$, where all four XY arms sit at the uniform level of 0.0045, as the noisy simulation predicted. On the device the surrogate's advantage over the standard cost is within shot noise, 1.24 at $p=1$ on
-binding instances with an interval of 0.80 to 1.90, and 0.85 at $p=2$. The square-root control and CVaR training
-do no better. The penalty arm gives the best post-selected samples on slack instances, by factors of 4.1 and 5.3.
-There any $\rho\ge0$ has the right ground state, the best $\rho$ on the grid was 0 or at most $0.03\rho_{\rm
-det}$, and at $\rho=0$ the circuit is unconstrained QAOA on $C$ with 33 to 105 two-qubit gates. On binding
-instances it beats the standard arm at $p=1$ (1.45, interval 1.07 to 2.42) but not at $p=2$. Counting all
-shots instead of the post-selected ones, which is what a time to solution counts, its edge on binding instances
-nearly vanishes, 1.37 at $p=1$ (interval 1.01 to 2.27, above one on 3 of 6) and 0.97 at $p=2$ (0.67 to 1.39). At depths 1 and 2 on this device the
-outcome is decided by circuit size more than by the phase layer.
+The circuits reproduce, and the comparisons between arms do not. Across the 100 circuits the post-selected
+$P_{\rm opt}$ of the two Fez blocks has rank correlation 0.86 and a geometric-mean ratio of 0.97, and Marrakesh
+gives 1.22 times the Fez values of the same morning with rank correlation 0.89. But block 1's clearest result,
+the penalty arm ahead of the standard arm on binding instances at $p=1$ (1.45, shot-bootstrap interval 1.07 to
+2.42), was 0.85 (0.57 to 1.26) on Fez the next day, and other ratios moved as far the other way
+(Table~\ref{tab:e4}). Over the 16 arm, depth and regime cells, Cochran's $Q$ for the two Fez blocks is 54.5 on 16
+degrees of freedom ($p=4\times10^{-6}$), and the standard deviation of a log ratio between the two days, 0.24,
+exceeds its typical shot-bootstrap standard deviation, 0.16. A shot bootstrap holds the calibration and the
+qubit layout fixed, so its interval describes one run, not the device. Pooled over the three blocks with a random
+block effect (between-block standard deviation 0.14 on the log scale), every XY arm is within 0.87 to 1.16 of the
+standard arm and every interval contains one, so at depths 1 and 2 on these devices the phase layer makes no
+difference I can detect. The penalty arm is 4.4 and 4.2 times ahead on slack instances, and ahead in every
+block. There any $\rho\ge0$ has the right ground state, the best $\rho$ on the grid was 0 or at most
+$0.03\rho_{\rm det}$, and at $\rho=0$ the circuit is unconstrained QAOA on $C$ with 33 to 105 two-qubit gates,
+against 177 to 366 for the XY circuits at $p=1$. On binding instances it is 1.14 and 1.19 after post-selection
+and 0.88 and 1.01 over all shots, the quantity a time to solution counts, with intervals that contain one. At
+these sizes the noiseless model already puts the two arms close (penalty over standard 0.62 and 1.31 over all
+shots), unlike the factor of 8 to 19 at 20 junctions in E3, and on the device the outcome is decided by circuit
+size more than by the phase layer.
 
 
 \section{Discussion}\label{sec:discussion}
@@ -777,17 +837,23 @@ stochastic-gradient MCMC predicts. SPSA's gradient is a noisy minibatch gradient
 temperature above the injected one, so SGLD adds nothing at this budget.
 
 \emph{Penalties and hardware.} At the exact threshold the penalty arm leaves the feasible solutions a few percent
-of its energy range, and less as $n$ grows. \pending{trained penalty results} On the device at depths 1 and 2 the
+of its energy range, and less as $n$ grows. Trained, it does best below the threshold, where its ground state
+is infeasible, and still trails the XY circuits by an order of magnitude on binding instances, so without noise
+the constraint-preserving mixer is worth its gates. On the devices at depths 1 and 2 the
 size of the circuit decided more than the phase layer. Most two-qubit gates of the XY circuits prepare the Dicke
-state, and the penalty circuit wins where it is smallest. \pending{blocks 2 and 3}
+state, and the penalty circuit wins where it is smallest. The repeated blocks carry a statistical lesson of their
+own. One run's shot bootstrap gave an interval that excluded one for a penalty advantage the next day's run did
+not show, because shots are not the only source of variation. Calibration and qubit layout change between runs,
+and a hardware comparison needs replicate runs, treated as random blocks, before its intervals say anything
+about the device.
 
 \emph{Limits.} Gaps were computed to 32 junctions and trained circuits to $5\times10^4$ states. The trainers'
-settings were at the edges of their pilot grids. The hardware comparison is descriptive, with intervals and
-no adjustment, and the penalty arm was compared at its best $\rho$ chosen with knowledge of $\rho^*$, which favours
+settings were at the edges of their pilot grids. The hardware comparison rests on three runs of ten instances,
+with intervals and no adjustment, and the penalty arm was compared at its best $\rho$ chosen with knowledge of $\rho^*$, which favours
 it.
 
 {\small
-\begin{thebibliography}{99}
+\label{refs:start}\begin{thebibliography}{99}
 \setlength{\itemsep}{0pt}\setlength{\parsep}{0pt}
 \bibitem{farhi} E. Farhi, J. Goldstone, S. Gutmann. A quantum approximate optimization algorithm. arXiv:1411.4028, 2014.
 \bibitem{hadfield} S. Hadfield et al. From the quantum approximate optimization algorithm to a quantum alternating
@@ -851,6 +917,8 @@ adiabatic quantum computation. \emph{IEEE QCE}, 2021. arXiv:2108.04075.
 \bibitem{qiskit} A. Javadi-Abhari et al. Quantum computing with Qiskit. arXiv:2405.08810, 2024.
 \bibitem{bonet} X. Bonet-Monroig, R. Sagastizabal, M. Singh, T. E. O'Brien. Low-cost error mitigation by symmetry
 verification. \emph{Phys. Rev. A} 98:062339, 2018.
+\bibitem{dersimonian} R. DerSimonian, N. Laird. Meta-analysis in clinical trials. \emph{Controlled Clinical
+Trials} 7(3):177--188, 1986.
 \bibitem{nation} P. D. Nation, H. Kang, N. Sundaresan, J. M. Gambetta. Scalable mitigation of measurement errors on
 quantum computers. \emph{PRX Quantum} 2:040326, 2021.
 \bibitem{lean4} L. de Moura, S. Ullrich. The Lean 4 theorem prover and programming language. \emph{CADE-28},

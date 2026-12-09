@@ -293,7 +293,7 @@ def fig_pen() -> None:
             continue
         g = d.assign(r=d.p_opt / d.std_p_opt).groupby("x").r.agg(gmean)
         n_inst = d.name.nunique()
-        ax.plot(g.index, g.values, color=c, marker=mk, **RING, label=f"$p={p}$ ({n_inst} instances)")
+        ax.plot(g.index, g.values, color=c, marker=mk, **RING, label=f"$p={p}$")
         print(f"penalty (b) p={p}: {n_inst} instances; " + ", ".join(f"{ticks[x]}: {v:.3f}" for x, v in g.items()))
     ax.axvline(3.5, color=AXIS, lw=0.6)
     ax.text(3.6, 0.97, r"$\rho^*$", transform=ax.get_xaxis_transform(), fontsize=7, color=INK2, va="top")
@@ -304,8 +304,8 @@ def fig_pen() -> None:
     ax.set_yscale("log")
     ax.set_xlabel(r"$\rho/\rho^*$ (the grid of the experiment)")
     ax.set_ylabel(r"$P_{\rm opt}$, penalty / standard XY")
-    ax.legend(loc="lower right", handlelength=1.6, borderaxespad=0.2)
-    ax.set_title("trained penalty QAOA (geometric mean)", loc="left", color=INK)
+    ax.legend(loc="upper right", bbox_to_anchor=(1, 0.9), handlelength=1.6, borderaxespad=0.2)
+    ax.set_title(f"trained penalty QAOA, {n_inst} binding instances", loc="left", color=INK)
     panel(ax, "b")
     save(fig, "fig_pen")
     plt.close(fig)
@@ -328,6 +328,8 @@ def fig_e4() -> None:
     d = d.dropna(subset=["noisy_p_opt_post"])
     blocks = sorted({(int(b), be) for b, be in zip(d.block, d.backend)})
     colors = [S1, S2, S3]
+    jobs = jsonl(RES / "e4" / "ibm_jobs.jsonl")
+    day = {int(b): pd.Timestamp(t).strftime("%b %-d") for b, t in jobs.groupby("block").time.min().items()}
     fig, axes = plt.subplots(1, 2, figsize=(WIDTH, 2.4), gridspec_kw=dict(wspace=0.3))
     for ax, (hcol, scol, title, log) in zip(axes, [
             ("hw_feasible_fraction", "noisy_feasible_fraction", "fraction of shots with $|x|=k$", False),
@@ -338,9 +340,8 @@ def fig_e4() -> None:
                 x, y = sel[scol].to_numpy(), sel[hcol].to_numpy()
                 if log:
                     x, y = np.maximum(x, 1e-4), np.maximum(y, 1e-4)
-                label = f"block {b}, {be.replace('ibm_', '')}, " + ("XY arms" if fam == "xy" else "penalty arm")
                 ax.plot(x, y, ls="none", marker=mk, ms=3.6, color=c if fill else "white", markeredgecolor=c,
-                        markeredgewidth=0.9 if not fill else 0.5, alpha=0.9, label=label)
+                        markeredgewidth=0.9 if not fill else 0.5, alpha=0.9)
         lo, hi = (1e-4, 0.6) if log else (0, 1.02)
         ax.plot([lo, hi], [lo, hi], color=AXIS, lw=0.8)
         if log:
@@ -351,7 +352,14 @@ def fig_e4() -> None:
         ax.set_xlabel("noisy simulation (device noise model)")
         ax.set_ylabel("device")
         ax.set_title(title, loc="left", color=INK)
-    axes[0].legend(loc="upper left", handlelength=1.0, borderaxespad=0.2)
+    # colour names the block, the marker names the arm family, so the legend has one entry per channel value
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], ls="none", marker="o", ms=4, color=c, label=f"{be.replace('ibm_', '').capitalize()}, "
+                      f"{day[b]}") for (b, be), c in zip(blocks, colors)]
+    handles += [Line2D([], [], ls="none", marker="o", ms=4, color=INK2, label="XY arms (filled)"),
+                Line2D([], [], ls="none", marker="s", ms=4, color="white", markeredgecolor=INK2,
+                       markeredgewidth=0.9, label="penalty arm (open)")]
+    axes[0].legend(handles=handles, loc="upper left", handlelength=1.0, borderaxespad=0.2)
     panel(axes[0], "a")
     panel(axes[1], "b")
     print(f"E4: {len(d)} circuits in blocks {blocks}")

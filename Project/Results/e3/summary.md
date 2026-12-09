@@ -179,170 +179,235 @@ Mean against CVaR training (SPSA), P_opt ratio paired over (instance, p):
 
 Median P_opt over seeds:
 
-| instance | regime | rho | cvar0.1 p=1 | cvar0.1 p=2 | mean p=1 | mean p=2 | mean p=4 |
-|---|---|---|---|---|---|---|---|
-| syn_020nodes_seed0_3cap | binding | rho*x0 | 0.0002 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x0.25 | 0.0020 | nan | 0.0018 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x0.5 | 0.0009 | nan | 0.0008 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x0.9 | 0.0005 | nan | 0.0006 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x1.1 | 0.0005 | nan | 0.0005 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x1.5 | 0.0004 | nan | 0.0005 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x2 | 0.0004 | nan | 0.0004 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x4 | 0.0002 | nan | 0.0004 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x8 | 0.0002 | nan | 0.0003 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho_det | 0.0003 | nan | 0.0003 | nan | nan |
-| syn_020nodes_seed2_5cap | binding | rho*x0 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed2_5cap | binding | rho*x0.25 | 0.0004 | nan | 0.0003 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0 | 0.0003 | nan | 0.0003 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0.25 | 0.0005 | nan | 0.0006 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0.5 | 0.0002 | nan | 0.0002 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0.9 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x1.1 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x1.5 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x2 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x4 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x8 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho_det | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0.25 | 0.0007 | nan | 0.0005 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0.5 | 0.0004 | nan | 0.0004 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0.9 | 0.0002 | nan | 0.0002 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x1.1 | 0.0002 | nan | 0.0002 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x1.5 | 0.0002 | nan | 0.0002 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x2 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x4 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x8 | 0.0001 | nan | 0.0001 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho_det | 0.0001 | nan | 0.0001 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.0054 | nan | 0.0076 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.0074 | nan | 0.0069 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.0060 | nan | 0.0063 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.0033 | nan | 0.0022 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.0002 | nan | 0.0004 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.0002 | nan | 0.0002 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0 | 0.0037 | nan | 0.0031 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.01 | 0.0021 | nan | 0.0022 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.03 | 0.0009 | nan | 0.0010 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.1 | 0.0003 | nan | 0.0003 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.3 | 0.0001 | nan | 0.0001 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx1 | 0.0001 | nan | 0.0001 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.0018 | nan | 0.0013 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.0017 | nan | 0.0013 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.0012 | nan | 0.0011 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.0005 | nan | 0.0005 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.0002 | nan | 0.0003 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.0002 | nan | 0.0002 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x0 | 0.0001 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
-| wdn_test_18nodes_3cap | binding | rho*x0.25 | 0.0007 | nan | 0.0005 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x0.5 | 0.0007 | nan | 0.0006 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x0.9 | 0.0004 | nan | 0.0006 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x1.1 | 0.0006 | nan | 0.0006 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x1.5 | 0.0005 | nan | 0.0005 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x2 | 0.0005 | nan | 0.0005 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x4 | 0.0004 | nan | 0.0005 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x8 | 0.0004 | nan | 0.0004 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho_det | 0.0004 | nan | 0.0005 | nan | nan |
+| instance | regime | rho | cvar0.1 p=1 | cvar0.1 p=2 | cvar0.1 p=4 | mean p=1 | mean p=2 | mean p=4 |
+|---|---|---|---|---|---|---|---|---|
+| syn_020nodes_seed0_3cap | binding | rho*x0 | 0.0002 | 0.0004 | 0.0002 | 0.0001 | 0.0004 | 0.0004 |
+| syn_020nodes_seed0_3cap | binding | rho*x0.25 | 0.0022 | 0.0080 | 0.0109 | 0.0018 | 0.0037 | 0.0067 |
+| syn_020nodes_seed0_3cap | binding | rho*x0.5 | 0.0009 | 0.0018 | 0.0051 | 0.0008 | 0.0020 | 0.0071 |
+| syn_020nodes_seed0_3cap | binding | rho*x0.9 | 0.0005 | 0.0009 | 0.0030 | 0.0006 | 0.0014 | 0.0023 |
+| syn_020nodes_seed0_3cap | binding | rho*x1.1 | 0.0005 | 0.0009 | 0.0018 | 0.0005 | 0.0007 | 0.0015 |
+| syn_020nodes_seed0_3cap | binding | rho*x1.5 | 0.0004 | 0.0006 | 0.0009 | 0.0005 | 0.0006 | 0.0011 |
+| syn_020nodes_seed0_3cap | binding | rho*x2 | 0.0004 | 0.0003 | 0.0008 | 0.0004 | 0.0005 | 0.0008 |
+| syn_020nodes_seed0_3cap | binding | rho*x4 | 0.0003 | 0.0003 | 0.0006 | 0.0004 | 0.0004 | 0.0005 |
+| syn_020nodes_seed0_3cap | binding | rho*x8 | 0.0003 | 0.0003 | 0.0005 | 0.0003 | 0.0004 | 0.0005 |
+| syn_020nodes_seed0_3cap | binding | rho_det | 0.0003 | 0.0003 | 0.0005 | 0.0003 | 0.0004 | 0.0005 |
+| syn_020nodes_seed2_5cap | binding | rho*x0 | 0.0001 | 0.0000 | 0.0000 | 0.0001 | 0.0000 | 0.0001 |
+| syn_020nodes_seed2_5cap | binding | rho*x0.25 | 0.0003 | 0.0008 | 0.0014 | 0.0003 | 0.0010 | 0.0015 |
+| syn_020nodes_seed2_5cap | binding | rho*x0.5 | 0.0001 | 0.0004 | 0.0008 | 0.0001 | 0.0004 | 0.0011 |
+| syn_020nodes_seed2_5cap | binding | rho*x0.9 | 0.0000 | 0.0001 | 0.0003 | 0.0001 | 0.0001 | 0.0003 |
+| syn_020nodes_seed2_5cap | binding | rho*x1.1 | 0.0000 | 0.0001 | 0.0002 | 0.0000 | 0.0001 | 0.0002 |
+| syn_020nodes_seed2_5cap | binding | rho*x1.5 | 0.0000 | 0.0001 | 0.0001 | 0.0000 | 0.0001 | 0.0001 |
+| syn_020nodes_seed2_5cap | binding | rho*x2 | 0.0000 | 0.0000 | 0.0001 | 0.0000 | 0.0000 | 0.0000 |
+| syn_020nodes_seed2_5cap | binding | rho*x4 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| syn_020nodes_seed2_5cap | binding | rho*x8 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| syn_020nodes_seed2_5cap | binding | rho_det | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| syn_020nodes_seed3_4cap | binding | rho*x0 | 0.0003 | 0.0002 | 0.0001 | 0.0003 | 0.0003 | 0.0002 |
+| syn_020nodes_seed3_4cap | binding | rho*x0.25 | 0.0005 | 0.0014 | 0.0029 | 0.0005 | 0.0017 | 0.0027 |
+| syn_020nodes_seed3_4cap | binding | rho*x0.5 | 0.0002 | 0.0004 | 0.0016 | 0.0002 | 0.0006 | 0.0016 |
+| syn_020nodes_seed3_4cap | binding | rho*x0.9 | 0.0001 | 0.0002 | 0.0005 | 0.0001 | 0.0002 | 0.0004 |
+| syn_020nodes_seed3_4cap | binding | rho*x1.1 | 0.0001 | 0.0002 | 0.0003 | 0.0001 | 0.0002 | 0.0003 |
+| syn_020nodes_seed3_4cap | binding | rho*x1.5 | 0.0001 | 0.0002 | 0.0002 | 0.0001 | 0.0002 | 0.0002 |
+| syn_020nodes_seed3_4cap | binding | rho*x2 | 0.0001 | 0.0001 | 0.0002 | 0.0001 | 0.0001 | 0.0002 |
+| syn_020nodes_seed3_4cap | binding | rho*x4 | 0.0000 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| syn_020nodes_seed3_4cap | binding | rho*x8 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| syn_020nodes_seed3_4cap | binding | rho_det | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| syn_020nodes_seed4_4cap | binding | rho*x0 | 0.0001 | 0.0008 | 0.0012 | 0.0001 | 0.0003 | 0.0008 |
+| syn_020nodes_seed4_4cap | binding | rho*x0.25 | 0.0007 | 0.0007 | 0.0030 | 0.0005 | 0.0006 | 0.0031 |
+| syn_020nodes_seed4_4cap | binding | rho*x0.5 | 0.0004 | 0.0007 | 0.0017 | 0.0004 | 0.0007 | 0.0015 |
+| syn_020nodes_seed4_4cap | binding | rho*x0.9 | 0.0002 | 0.0005 | 0.0011 | 0.0002 | 0.0007 | 0.0009 |
+| syn_020nodes_seed4_4cap | binding | rho*x1.1 | 0.0002 | 0.0004 | 0.0008 | 0.0002 | 0.0005 | 0.0006 |
+| syn_020nodes_seed4_4cap | binding | rho*x1.5 | 0.0002 | 0.0002 | 0.0006 | 0.0002 | 0.0003 | 0.0005 |
+| syn_020nodes_seed4_4cap | binding | rho*x2 | 0.0001 | 0.0001 | 0.0003 | 0.0001 | 0.0002 | 0.0003 |
+| syn_020nodes_seed4_4cap | binding | rho*x4 | 0.0001 | 0.0001 | 0.0002 | 0.0001 | 0.0001 | 0.0002 |
+| syn_020nodes_seed4_4cap | binding | rho*x8 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| syn_020nodes_seed4_4cap | binding | rho_det | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.0039 | 0.0145 | 0.0415 | 0.0071 | 0.0160 | 0.0523 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.0072 | 0.0169 | 0.0490 | 0.0069 | 0.0156 | 0.0506 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.0060 | 0.0162 | 0.0680 | 0.0059 | 0.0147 | 0.0488 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.0033 | 0.0119 | 0.0233 | 0.0025 | 0.0120 | 0.0245 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.0004 | 0.0037 | 0.0105 | 0.0004 | 0.0031 | 0.0090 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.0002 | 0.0003 | 0.0006 | 0.0002 | 0.0002 | 0.0004 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0 | 0.0033 | 0.0151 | 0.0586 | 0.0031 | 0.0150 | 0.0674 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.01 | 0.0020 | 0.0067 | 0.0222 | 0.0020 | 0.0076 | 0.0234 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.03 | 0.0011 | 0.0030 | 0.0092 | 0.0010 | 0.0034 | 0.0084 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.1 | 0.0003 | 0.0003 | 0.0012 | 0.0003 | 0.0006 | 0.0009 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.3 | 0.0001 | 0.0001 | 0.0002 | 0.0001 | 0.0002 | 0.0002 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx1 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.0018 | 0.0114 | 0.0578 | 0.0013 | 0.0121 | 0.0280 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.0017 | 0.0123 | 0.0367 | 0.0012 | 0.0124 | 0.0310 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.0013 | 0.0114 | 0.0206 | 0.0011 | 0.0118 | 0.0219 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.0005 | 0.0037 | 0.0095 | 0.0005 | 0.0023 | 0.0077 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.0002 | 0.0003 | 0.0024 | 0.0003 | 0.0007 | 0.0012 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.0002 | 0.0003 | 0.0003 | 0.0002 | 0.0002 | 0.0003 |
+| wdn_test_18nodes_3cap | binding | rho*x0 | 0.0001 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| wdn_test_18nodes_3cap | binding | rho*x0.25 | 0.0006 | 0.0007 | 0.0013 | 0.0005 | 0.0005 | 0.0005 |
+| wdn_test_18nodes_3cap | binding | rho*x0.5 | 0.0005 | 0.0007 | 0.0011 | 0.0006 | 0.0008 | 0.0009 |
+| wdn_test_18nodes_3cap | binding | rho*x0.9 | 0.0005 | 0.0007 | 0.0008 | 0.0006 | 0.0006 | 0.0008 |
+| wdn_test_18nodes_3cap | binding | rho*x1.1 | 0.0005 | 0.0006 | 0.0009 | 0.0005 | 0.0006 | 0.0007 |
+| wdn_test_18nodes_3cap | binding | rho*x1.5 | 0.0005 | 0.0005 | 0.0008 | 0.0005 | 0.0006 | 0.0007 |
+| wdn_test_18nodes_3cap | binding | rho*x2 | 0.0004 | 0.0006 | 0.0007 | 0.0005 | 0.0006 | 0.0006 |
+| wdn_test_18nodes_3cap | binding | rho*x4 | 0.0003 | 0.0004 | 0.0005 | 0.0005 | 0.0005 | 0.0006 |
+| wdn_test_18nodes_3cap | binding | rho*x8 | 0.0004 | 0.0003 | 0.0004 | 0.0005 | 0.0005 | 0.0005 |
+| wdn_test_18nodes_3cap | binding | rho_det | 0.0004 | 0.0003 | 0.0005 | 0.0005 | 0.0005 | 0.0005 |
+| wdn_test_18nodes_6cap | slack | rho_detx0 | 0.0017 | 0.0034 | 0.0182 | 0.0000 | 0.0016 | 0.0165 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.01 | 0.0001 | 0.0017 | 0.0065 | 0.0000 | 0.0004 | 0.0029 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.03 | 0.0001 | 0.0002 | 0.0010 | 0.0000 | 0.0001 | 0.0007 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.1 | 0.0000 | 0.0001 | 0.0001 | 0.0000 | 0.0001 | 0.0001 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.3 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| wdn_test_18nodes_6cap | slack | rho_detx1 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
 
 Best rho per instance (median P_opt over seeds):
 
 | instance | regime | loss | p | best rho | P_opt |
 |---|---|---|---|---|---|
-| syn_020nodes_seed0_3cap | binding | cvar0.1 | 1 | rho*x0.25 | 0.0020 |
+| syn_020nodes_seed0_3cap | binding | cvar0.1 | 1 | rho*x0.25 | 0.0022 |
+| syn_020nodes_seed0_3cap | binding | cvar0.1 | 2 | rho*x0.25 | 0.0080 |
+| syn_020nodes_seed0_3cap | binding | cvar0.1 | 4 | rho*x0.25 | 0.0109 |
 | syn_020nodes_seed0_3cap | binding | mean | 1 | rho*x0.25 | 0.0018 |
-| syn_020nodes_seed2_5cap | binding | cvar0.1 | 1 | rho*x0.25 | 0.0004 |
+| syn_020nodes_seed0_3cap | binding | mean | 2 | rho*x0.25 | 0.0037 |
+| syn_020nodes_seed0_3cap | binding | mean | 4 | rho*x0.5 | 0.0071 |
+| syn_020nodes_seed2_5cap | binding | cvar0.1 | 1 | rho*x0.25 | 0.0003 |
+| syn_020nodes_seed2_5cap | binding | cvar0.1 | 2 | rho*x0.25 | 0.0008 |
+| syn_020nodes_seed2_5cap | binding | cvar0.1 | 4 | rho*x0.25 | 0.0014 |
 | syn_020nodes_seed2_5cap | binding | mean | 1 | rho*x0.25 | 0.0003 |
+| syn_020nodes_seed2_5cap | binding | mean | 2 | rho*x0.25 | 0.0010 |
+| syn_020nodes_seed2_5cap | binding | mean | 4 | rho*x0.25 | 0.0015 |
 | syn_020nodes_seed3_4cap | binding | cvar0.1 | 1 | rho*x0.25 | 0.0005 |
-| syn_020nodes_seed3_4cap | binding | mean | 1 | rho*x0.25 | 0.0006 |
+| syn_020nodes_seed3_4cap | binding | cvar0.1 | 2 | rho*x0.25 | 0.0014 |
+| syn_020nodes_seed3_4cap | binding | cvar0.1 | 4 | rho*x0.25 | 0.0029 |
+| syn_020nodes_seed3_4cap | binding | mean | 1 | rho*x0.25 | 0.0005 |
+| syn_020nodes_seed3_4cap | binding | mean | 2 | rho*x0.25 | 0.0017 |
+| syn_020nodes_seed3_4cap | binding | mean | 4 | rho*x0.25 | 0.0027 |
 | syn_020nodes_seed4_4cap | binding | cvar0.1 | 1 | rho*x0.25 | 0.0007 |
+| syn_020nodes_seed4_4cap | binding | cvar0.1 | 2 | rho*x0 | 0.0008 |
+| syn_020nodes_seed4_4cap | binding | cvar0.1 | 4 | rho*x0.25 | 0.0030 |
 | syn_020nodes_seed4_4cap | binding | mean | 1 | rho*x0.25 | 0.0005 |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | cvar0.1 | 1 | rho_detx0.01 | 0.0074 |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | mean | 1 | rho_detx0 | 0.0076 |
-| wdn_new_york_tunnel_20nodes_4cap | slack | cvar0.1 | 1 | rho_detx0 | 0.0037 |
+| syn_020nodes_seed4_4cap | binding | mean | 2 | rho*x0.9 | 0.0007 |
+| syn_020nodes_seed4_4cap | binding | mean | 4 | rho*x0.25 | 0.0031 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | cvar0.1 | 1 | rho_detx0.01 | 0.0072 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | cvar0.1 | 2 | rho_detx0.01 | 0.0169 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | cvar0.1 | 4 | rho_detx0.03 | 0.0680 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | mean | 1 | rho_detx0 | 0.0071 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | mean | 2 | rho_detx0 | 0.0160 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | mean | 4 | rho_detx0 | 0.0523 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | cvar0.1 | 1 | rho_detx0 | 0.0033 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | cvar0.1 | 2 | rho_detx0 | 0.0151 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | cvar0.1 | 4 | rho_detx0 | 0.0586 |
 | wdn_new_york_tunnel_20nodes_4cap | slack | mean | 1 | rho_detx0 | 0.0031 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | mean | 2 | rho_detx0 | 0.0150 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | mean | 4 | rho_detx0 | 0.0674 |
 | wdn_nineteen_pipe_14nodes_7cap | slack | cvar0.1 | 1 | rho_detx0 | 0.0018 |
-| wdn_nineteen_pipe_14nodes_7cap | slack | mean | 1 | rho_detx0.01 | 0.0013 |
-| wdn_test_18nodes_3cap | binding | cvar0.1 | 1 | rho*x0.5 | 0.0007 |
-| wdn_test_18nodes_3cap | binding | cvar0.1 | 2 | rho*x0 | 0.0000 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | cvar0.1 | 2 | rho_detx0.01 | 0.0123 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | cvar0.1 | 4 | rho_detx0 | 0.0578 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | mean | 1 | rho_detx0 | 0.0013 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | mean | 2 | rho_detx0.01 | 0.0124 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | mean | 4 | rho_detx0.01 | 0.0310 |
+| wdn_test_18nodes_3cap | binding | cvar0.1 | 1 | rho*x0.25 | 0.0006 |
+| wdn_test_18nodes_3cap | binding | cvar0.1 | 2 | rho*x0.25 | 0.0007 |
+| wdn_test_18nodes_3cap | binding | cvar0.1 | 4 | rho*x0.25 | 0.0013 |
 | wdn_test_18nodes_3cap | binding | mean | 1 | rho*x0.5 | 0.0006 |
-| wdn_test_18nodes_3cap | binding | mean | 2 | rho*x0 | 0.0000 |
-| wdn_test_18nodes_3cap | binding | mean | 4 | rho*x0 | 0.0000 |
+| wdn_test_18nodes_3cap | binding | mean | 2 | rho*x0.5 | 0.0008 |
+| wdn_test_18nodes_3cap | binding | mean | 4 | rho*x0.5 | 0.0009 |
+| wdn_test_18nodes_6cap | slack | cvar0.1 | 1 | rho_detx0 | 0.0017 |
+| wdn_test_18nodes_6cap | slack | cvar0.1 | 2 | rho_detx0 | 0.0034 |
+| wdn_test_18nodes_6cap | slack | cvar0.1 | 4 | rho_detx0 | 0.0182 |
+| wdn_test_18nodes_6cap | slack | mean | 1 | rho_detx0.03 | 0.0000 |
+| wdn_test_18nodes_6cap | slack | mean | 2 | rho_detx0 | 0.0016 |
+| wdn_test_18nodes_6cap | slack | mean | 4 | rho_detx0 | 0.0165 |
 
 Median feasible fraction:
 
 | instance | regime | rho | p=1 | p=2 | p=4 |
 |---|---|---|---|---|---|
-| syn_020nodes_seed0_3cap | binding | rho*x0 | 0.005 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x0.25 | 0.247 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x0.5 | 0.301 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x0.9 | 0.292 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x1.1 | 0.330 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x1.5 | 0.321 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x2 | 0.337 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x4 | 0.288 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho*x8 | 0.292 | nan | nan |
-| syn_020nodes_seed0_3cap | binding | rho_det | 0.345 | nan | nan |
-| syn_020nodes_seed2_5cap | binding | rho*x0 | 0.023 | nan | nan |
-| syn_020nodes_seed2_5cap | binding | rho*x0.25 | 0.180 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0 | 0.022 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0.25 | 0.196 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0.5 | 0.295 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x0.9 | 0.314 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x1.1 | 0.341 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x1.5 | 0.301 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x2 | 0.317 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x4 | 0.318 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho*x8 | 0.322 | nan | nan |
-| syn_020nodes_seed3_4cap | binding | rho_det | 0.288 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0 | 0.013 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0.25 | 0.192 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0.5 | 0.253 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x0.9 | 0.271 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x1.1 | 0.307 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x1.5 | 0.338 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x2 | 0.296 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x4 | 0.312 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho*x8 | 0.306 | nan | nan |
-| syn_020nodes_seed4_4cap | binding | rho_det | 0.324 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.250 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.249 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.210 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.228 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.296 | nan | nan |
-| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.539 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0 | 0.248 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.01 | 0.187 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.03 | 0.120 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.1 | 0.213 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.3 | 0.270 | nan | nan |
-| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx1 | 0.337 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.231 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.221 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.242 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.253 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.519 | nan | nan |
-| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.499 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x0 | 0.006 | 0.001 | 0.000 |
-| wdn_test_18nodes_3cap | binding | rho*x0.25 | 0.209 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x0.5 | 0.327 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x0.9 | 0.303 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x1.1 | 0.369 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x1.5 | 0.351 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x2 | 0.361 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x4 | 0.325 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho*x8 | 0.330 | nan | nan |
-| wdn_test_18nodes_3cap | binding | rho_det | 0.355 | nan | nan |
+| syn_020nodes_seed0_3cap | binding | rho*x0 | 0.005 | 0.004 | 0.002 |
+| syn_020nodes_seed0_3cap | binding | rho*x0.25 | 0.249 | 0.129 | 0.133 |
+| syn_020nodes_seed0_3cap | binding | rho*x0.5 | 0.297 | 0.273 | 0.289 |
+| syn_020nodes_seed0_3cap | binding | rho*x0.9 | 0.316 | 0.333 | 0.366 |
+| syn_020nodes_seed0_3cap | binding | rho*x1.1 | 0.324 | 0.350 | 0.392 |
+| syn_020nodes_seed0_3cap | binding | rho*x1.5 | 0.331 | 0.346 | 0.401 |
+| syn_020nodes_seed0_3cap | binding | rho*x2 | 0.337 | 0.337 | 0.412 |
+| syn_020nodes_seed0_3cap | binding | rho*x4 | 0.332 | 0.338 | 0.432 |
+| syn_020nodes_seed0_3cap | binding | rho*x8 | 0.343 | 0.351 | 0.437 |
+| syn_020nodes_seed0_3cap | binding | rho_det | 0.336 | 0.353 | 0.426 |
+| syn_020nodes_seed2_5cap | binding | rho*x0 | 0.020 | 0.005 | 0.002 |
+| syn_020nodes_seed2_5cap | binding | rho*x0.25 | 0.219 | 0.233 | 0.148 |
+| syn_020nodes_seed2_5cap | binding | rho*x0.5 | 0.295 | 0.313 | 0.306 |
+| syn_020nodes_seed2_5cap | binding | rho*x0.9 | 0.293 | 0.358 | 0.379 |
+| syn_020nodes_seed2_5cap | binding | rho*x1.1 | 0.330 | 0.361 | 0.388 |
+| syn_020nodes_seed2_5cap | binding | rho*x1.5 | 0.323 | 0.363 | 0.397 |
+| syn_020nodes_seed2_5cap | binding | rho*x2 | 0.296 | 0.380 | 0.391 |
+| syn_020nodes_seed2_5cap | binding | rho*x4 | 0.292 | 0.367 | 0.401 |
+| syn_020nodes_seed2_5cap | binding | rho*x8 | 0.309 | 0.377 | 0.378 |
+| syn_020nodes_seed2_5cap | binding | rho_det | 0.298 | 0.373 | 0.386 |
+| syn_020nodes_seed3_4cap | binding | rho*x0 | 0.027 | 0.004 | 0.001 |
+| syn_020nodes_seed3_4cap | binding | rho*x0.25 | 0.245 | 0.246 | 0.192 |
+| syn_020nodes_seed3_4cap | binding | rho*x0.5 | 0.296 | 0.306 | 0.327 |
+| syn_020nodes_seed3_4cap | binding | rho*x0.9 | 0.314 | 0.347 | 0.398 |
+| syn_020nodes_seed3_4cap | binding | rho*x1.1 | 0.334 | 0.347 | 0.408 |
+| syn_020nodes_seed3_4cap | binding | rho*x1.5 | 0.324 | 0.365 | 0.417 |
+| syn_020nodes_seed3_4cap | binding | rho*x2 | 0.317 | 0.363 | 0.417 |
+| syn_020nodes_seed3_4cap | binding | rho*x4 | 0.318 | 0.362 | 0.444 |
+| syn_020nodes_seed3_4cap | binding | rho*x8 | 0.321 | 0.359 | 0.404 |
+| syn_020nodes_seed3_4cap | binding | rho_det | 0.337 | 0.374 | 0.441 |
+| syn_020nodes_seed4_4cap | binding | rho*x0 | 0.012 | 0.014 | 0.012 |
+| syn_020nodes_seed4_4cap | binding | rho*x0.25 | 0.188 | 0.094 | 0.114 |
+| syn_020nodes_seed4_4cap | binding | rho*x0.5 | 0.243 | 0.237 | 0.222 |
+| syn_020nodes_seed4_4cap | binding | rho*x0.9 | 0.283 | 0.336 | 0.321 |
+| syn_020nodes_seed4_4cap | binding | rho*x1.1 | 0.296 | 0.342 | 0.366 |
+| syn_020nodes_seed4_4cap | binding | rho*x1.5 | 0.319 | 0.345 | 0.387 |
+| syn_020nodes_seed4_4cap | binding | rho*x2 | 0.296 | 0.342 | 0.406 |
+| syn_020nodes_seed4_4cap | binding | rho*x4 | 0.319 | 0.360 | 0.451 |
+| syn_020nodes_seed4_4cap | binding | rho*x8 | 0.320 | 0.369 | 0.455 |
+| syn_020nodes_seed4_4cap | binding | rho_det | 0.314 | 0.366 | 0.442 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.247 | 0.275 | 0.159 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.246 | 0.281 | 0.166 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.208 | 0.316 | 0.226 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.218 | 0.357 | 0.404 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.541 | 0.492 | 0.536 |
+| wdn_modified_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.564 | 0.568 | 0.610 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0 | 0.243 | 0.301 | 0.353 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.01 | 0.185 | 0.296 | 0.332 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.03 | 0.128 | 0.227 | 0.305 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.1 | 0.234 | 0.251 | 0.254 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx0.3 | 0.330 | 0.351 | 0.412 |
+| wdn_new_york_tunnel_20nodes_4cap | slack | rho_detx1 | 0.332 | 0.358 | 0.446 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0 | 0.232 | 0.277 | 0.281 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.01 | 0.221 | 0.302 | 0.316 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.03 | 0.200 | 0.373 | 0.367 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.1 | 0.416 | 0.419 | 0.509 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx0.3 | 0.552 | 0.532 | 0.571 |
+| wdn_nineteen_pipe_14nodes_7cap | slack | rho_detx1 | 0.544 | 0.579 | 0.606 |
+| wdn_test_18nodes_3cap | binding | rho*x0 | 0.006 | 0.001 | 0.001 |
+| wdn_test_18nodes_3cap | binding | rho*x0.25 | 0.209 | 0.188 | 0.194 |
+| wdn_test_18nodes_3cap | binding | rho*x0.5 | 0.302 | 0.308 | 0.320 |
+| wdn_test_18nodes_3cap | binding | rho*x0.9 | 0.351 | 0.351 | 0.363 |
+| wdn_test_18nodes_3cap | binding | rho*x1.1 | 0.349 | 0.370 | 0.400 |
+| wdn_test_18nodes_3cap | binding | rho*x1.5 | 0.357 | 0.357 | 0.415 |
+| wdn_test_18nodes_3cap | binding | rho*x2 | 0.349 | 0.382 | 0.401 |
+| wdn_test_18nodes_3cap | binding | rho*x4 | 0.325 | 0.364 | 0.390 |
+| wdn_test_18nodes_3cap | binding | rho*x8 | 0.330 | 0.324 | 0.385 |
+| wdn_test_18nodes_3cap | binding | rho_det | 0.351 | 0.333 | 0.404 |
+| wdn_test_18nodes_6cap | slack | rho_detx0 | 0.142 | 0.161 | 0.241 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.01 | 0.163 | 0.263 | 0.270 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.03 | 0.224 | 0.282 | 0.380 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.1 | 0.357 | 0.387 | 0.402 |
+| wdn_test_18nodes_6cap | slack | rho_detx0.3 | 0.364 | 0.398 | 0.466 |
+| wdn_test_18nodes_6cap | slack | rho_detx1 | 0.362 | 0.407 | 0.509 |
 
 XY arm against the penalty arm at its best rho (chosen per instance with knowledge of the optimum), P_opt ratio, by regime. On slack instances rho = 0 is exact and the penalty circuit is unconstrained QAOA on C:
 
 | XY arm | loss | p | XY / penalty, binding | slack |
 |---|---|---|---|---|
-| std | cvar0.1 | 1 | 11.68 (median 11.96, 6.47 to 17.12; above 1 on 5/5, p = 0.062) | 3.60 (median 3.61, 3.16 to 4.09; above 1 on 3/3) |
-| std | cvar0.1 | 2 | 863.94 (median 863.94, 863.94 to 863.94; above 1 on 1/1) | - |
-| std | mean | 1 | 8.01 (median 9.97, 4.74 to 10.82; above 1 on 5/5, p = 0.062) | 3.28 (median 3.12, 2.55 to 4.46; above 1 on 3/3) |
-| std | mean | 2 | 625.41 (median 625.41, 625.41 to 625.41; above 1 on 1/1) | - |
-| std | mean | 4 | 2326.01 (median 2326.01, 2326.01 to 2326.01; above 1 on 1/1) | - |
-| logrank | cvar0.1 | 1 | 14.24 (median 21.26, 6.13 to 23.84; above 1 on 5/5, p = 0.062) | 3.78 (median 3.71, 2.15 to 6.79; above 1 on 3/3) |
-| logrank | cvar0.1 | 2 | 2165.55 (median 2165.55, 2165.55 to 2165.55; above 1 on 1/1) | - |
-| logrank | mean | 1 | 8.18 (median 11.52, 3.57 to 18.97; above 1 on 5/5, p = 0.062) | 2.02 (median 1.44, 1.39 to 4.14; above 1 on 3/3) |
-| logrank | mean | 2 | 1208.13 (median 1208.13, 1208.13 to 1208.13; above 1 on 1/1) | - |
-| logrank | mean | 4 | 7867.97 (median 7867.97, 7867.97 to 7867.97; above 1 on 1/1) | - |
+| std | cvar0.1 | 1 | 12.89 (median 14.16, 6.97 to 18.31; above 1 on 5/5, p = 0.062) | 2.01 (median 3.64, 0.30 to 4.11; above 1 on 3/4) |
+| std | cvar0.1 | 2 | 19.96 (median 18.83, 7.09 to 45.70; above 1 on 5/5, p = 0.062) | 3.07 (median 2.92, 2.57 to 4.07; above 1 on 4/4) |
+| std | cvar0.1 | 4 | 17.98 (median 16.64, 12.31 to 38.46; above 1 on 5/5, p = 0.062) | 1.82 (median 1.80, 1.55 to 2.16; above 1 on 4/4) |
+| std | mean | 1 | 7.83 (median 9.03, 4.74 to 10.65; above 1 on 5/5, p = 0.062) | 4.01 (median 3.91, 2.55 to 6.77; above 1 on 4/4) |
+| std | mean | 2 | 18.85 (median 18.28, 12.29 to 36.38; above 1 on 5/5, p = 0.062) | 3.35 (median 2.88, 2.33 to 6.57; above 1 on 4/4) |
+| std | mean | 4 | 18.20 (median 20.97, 8.40 to 26.41; above 1 on 5/5, p = 0.062) | 1.67 (median 1.73, 1.04 to 2.51; above 1 on 4/4) |
+| logrank | cvar0.1 | 1 | 15.72 (median 21.82, 8.06 to 25.49; above 1 on 5/5, p = 0.062) | 3.74 (median 3.64, 2.21 to 6.82; above 1 on 4/4) |
+| logrank | cvar0.1 | 2 | 22.13 (median 43.03, 5.49 to 79.70; above 1 on 5/5, p = 0.062) | 4.35 (median 5.86, 1.68 to 6.22; above 1 on 4/4) |
+| logrank | cvar0.1 | 4 | 36.37 (median 36.71, 12.64 to 97.59; above 1 on 5/5, p = 0.062) | 2.19 (median 2.20, 2.00 to 2.41; above 1 on 4/4) |
+| logrank | mean | 1 | 7.99 (median 9.61, 3.57 to 18.97; above 1 on 5/5, p = 0.062) | 5.42 (median 2.85, 1.39 to 96.61; above 1 on 4/4) |
+| logrank | mean | 2 | 10.51 (median 15.13, 2.99 to 35.32; above 1 on 5/5, p = 0.062) | 2.26 (median 2.75, 0.86 to 4.38; above 1 on 3/4) |
+| logrank | mean | 4 | 30.98 (median 38.77, 6.79 to 70.93; above 1 on 5/5, p = 0.062) | 2.74 (median 3.33, 0.98 to 5.61; above 1 on 3/4) |
 

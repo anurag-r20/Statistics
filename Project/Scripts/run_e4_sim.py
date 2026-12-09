@@ -162,10 +162,6 @@ def circuit_from_row(path: str, row: dict):
 
 
 def run_one(path: str, name: str, arm: str, p: int, device: str, shots: int, rho_grid) -> dict:
-    from qiskit import transpile
-    from qiskit_aer import AerSimulator
-    from qiskit_ibm_runtime.fake_provider import FakeProviderForBackendV2
-
     t0 = time.time()
     inst = load_instance(path)
     n, k = inst.n, inst.k
@@ -200,6 +196,28 @@ def run_one(path: str, name: str, arm: str, p: int, device: str, shots: int, rho
         model[idx] = circuit.probabilities(theta)
         qc = xy_circuit(n, k, q, float(qF.max() - qF.min()), theta, mixer.scale)
         extra = dict(pairs=int(len(q.pairs)))
+    return dict(name=name, n=n, k=k, arm=arm, p=p, device=device, shots=shots, theta=np.asarray(theta).tolist(),
+                **extra, **simulate(qc, model, C_full, opt, feas, device, shots), seconds=round(time.time() - t0, 1))
+
+
+def run_rebuilt(path: str, row: dict, device: str, shots: int) -> dict:
+    """A stored circuit of noisy_sim.jsonl (its trained angles, and rho) on another device's noise model, untrained,
+    so a second device's hardware block has the noisy simulation of exactly the circuits it ran."""
+    t0 = time.time()
+    qc, model, C_full, opt, feas = circuit_from_row(path, row)
+    extra = {k_: row[k_] for k_ in ("rho_label", "rho", "pairs") if k_ in row}
+    return dict(name=row["name"], n=row["n"], k=row["k"], arm=row["arm"], p=row["p"], device=device, shots=shots,
+                theta=row["theta"], **extra, **simulate(qc, model, C_full, opt, feas, device, shots),
+                seconds=round(time.time() - t0, 1))
+
+
+def simulate(qc, model, C_full, opt, feas, device: str, shots: int) -> dict:
+    """Transpile a measured logical circuit for the fake device and run it noiselessly and with its noise model."""
+    from qiskit import transpile
+    from qiskit_aer import AerSimulator
+    from qiskit_ibm_runtime.fake_provider import FakeProviderForBackendV2
+
+    n = model.size.bit_length() - 1
     backend = FakeProviderForBackendV2().backend(device)
     tqc = transpile(qc, backend=backend, optimization_level=3, seed_transpiler=7)
     ops = tqc.count_ops()
@@ -207,13 +225,11 @@ def run_one(path: str, name: str, arm: str, p: int, device: str, shots: int, rho
     ideal = AerSimulator().run(tqc, shots=shots, seed_simulator=11).result().get_counts()
     noisy = AerSimulator.from_backend(backend).run(tqc, shots=shots, seed_simulator=13).result().get_counts()
     p_ideal, p_noisy = counts_to_probabilities(ideal, n), counts_to_probabilities(noisy, n)
-    return dict(name=name, n=n, k=k, arm=arm, p=p, device=device, shots=shots, theta=np.asarray(theta).tolist(),
-                **extra, two_qubit_gates=int(two_q), depth=int(tqc.depth()),
+    return dict(two_qubit_gates=int(two_q), depth=int(tqc.depth()),
                 tvd_ideal_vs_model=float(0.5 * np.abs(p_ideal - model).sum()),
                 **{f"model_{k_}": v for k_, v in shot_measures(model, C_full, opt, feas).items()},
                 **{f"ideal_{k_}": v for k_, v in shot_measures(p_ideal, C_full, opt, feas).items()},
-                **{f"noisy_{k_}": v for k_, v in shot_measures(p_noisy, C_full, opt, feas).items()},
-                seconds=round(time.time() - t0, 1))
+                **{f"noisy_{k_}": v for k_, v in shot_measures(p_noisy, C_full, opt, feas).items()})
 
 
 def main() -> None:
@@ -224,6 +240,8 @@ def main() -> None:
     ap.add_argument("--instances", nargs="*", default=list(HW_INSTANCES),
                     help="instance names; 'n14' stands for N14_BINDING")
     ap.add_argument("--out", default="noisy_sim.jsonl", help="file name in Results/e4")
+    ap.add_argument("--rebuild", action="store_true",
+                    help="no training: rebuild the fake_fez circuits of noisy_sim.jsonl and simulate them on --device")
     args = ap.parse_args()
     names = [m for a in args.instances for m in (N14_BINDING if a == "n14" else (a,))]
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -234,17 +252,25 @@ def main() -> None:
     done = set()
     if out.exists():
         done = {(r["name"], r["arm"], r["p"], r["device"]) for r in map(json.loads, out.read_text().splitlines())}
-    tasks = [(r.path, r.name, a, p, args.device, args.shots, penalty_grid(r)) for r in instances(names).itertuples()
-             for a in ARMS for p in DEPTHS if (r.name, a, p, args.device) not in done]
+    if args.rebuild:
+        paths = {r.name: r.path for r in instances(names).itertuples()}
+        rows = [r for r in map(json.loads, (RESULTS / "noisy_sim.jsonl").read_text().splitlines())
+                if r["device"] == "fake_fez" and r["name"] in paths]
+        tasks = [((run_rebuilt, paths[r["name"]], r, args.device, args.shots), (r["name"], r["arm"], r["p"]))
+                 for r in rows if (r["name"], r["arm"], r["p"], args.device) not in done]
+    else:
+        tasks = [((run_one, r.path, r.name, a, p, args.device, args.shots, penalty_grid(r)), (r.name, a, p))
+                 for r in instances(names).itertuples() for a in ARMS for p in DEPTHS
+                 if (r.name, a, p, args.device) not in done]
     print(f"noisy simulation on {args.device}: {len(tasks)} circuits", flush=True)
     with ProcessPoolExecutor(args.workers) as ex, out.open("a") as fh:
-        futures = {ex.submit(run_one, *t): t for t in tasks}
+        futures = {ex.submit(*t): label for t, label in tasks}
         for i, fut in enumerate(as_completed(futures), 1):
             try:
                 fh.write(json.dumps(fut.result()) + "\n")
                 fh.flush()
             except Exception as e:
-                print(f"  FAILED {futures[fut][1:4]}: {e!r}", flush=True)
+                print(f"  FAILED {futures[fut]}: {e!r}", flush=True)
             if i % 10 == 0 or i == len(tasks):
                 print(f"  {i}/{len(tasks)}", flush=True)
 
