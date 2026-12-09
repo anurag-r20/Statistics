@@ -137,7 +137,7 @@ Medians over instances. Post: shots with |x| = k only. Beats uniform: one-sided 
 | std-cvar | 1 | 0.20 | 0.45 | 0.024 | 0.025 | 0.051 | 0.48 | 1.6 | 3/6 | 0.615 |
 | std-cvar | 2 | 0.21 | 0.33 | 0.035 | 0.035 | 0.064 | 0.46 | 1.9 | 3/6 | 0.592 |
 
-Post-selected P_opt over the standard arm on the device, paired over instances (geometric mean of ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the geometric mean, 4000 draws):
+Post-selected P_opt over the standard arm on the device, paired over instances and blocks (geometric mean of ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the geometric mean, 4000 draws):
 
 | arm | p | ratio | 95% interval |
 |---|---|---|---|
@@ -149,6 +149,19 @@ Post-selected P_opt over the standard arm on the device, paired over instances (
 | sqrt | 2 | 0.76 (3/6 above 1) | 0.58 to 1.22 |
 | std-cvar | 2 | 0.64 (2/6 above 1) | 0.42 to 0.99 |
 | penalty | 2 | 0.97 (3/6 above 1) | 0.67 to 1.40 |
+
+P_opt over all shots (what a time to solution counts) over the standard arm on the device, the same way:
+
+| arm | p | ratio | 95% interval |
+|---|---|---|---|
+| logrank | 1 | 1.26 (4/6 above 1) | 0.79 to 1.92 |
+| sqrt | 1 | 1.03 (2/6 above 1) | 0.64 to 1.65 |
+| std-cvar | 1 | 0.70 (0/6 above 1) | 0.48 to 1.24 |
+| penalty | 1 | 1.37 (3/6 above 1) | 1.01 to 2.27 |
+| logrank | 2 | 0.85 (3/6 above 1) | 0.57 to 1.30 |
+| sqrt | 2 | 0.74 (3/6 above 1) | 0.56 to 1.19 |
+| std-cvar | 2 | 0.63 (1/6 above 1) | 0.42 to 0.98 |
+| penalty | 2 | 0.97 (3/6 above 1) | 0.67 to 1.39 |
 
 Device post-selected P_opt per instance (uniform baseline in the last column):
 
@@ -178,18 +191,31 @@ Medians over instances. Post: shots with |x| = k only. Beats uniform: one-sided 
 | std-cvar | 1 | 0.29 | 0.51 | 0.036 | 0.037 | 0.046 | 0.76 | 3.0 | 3/4 | 0.549 |
 | std-cvar | 2 | 0.25 | 0.40 | 0.030 | 0.031 | 0.060 | 0.53 | 2.6 | 3/4 | 0.538 |
 
-Post-selected P_opt over the standard arm on the device, paired over instances (geometric mean of ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the geometric mean, 4000 draws):
+Post-selected P_opt over the standard arm on the device, paired over instances and blocks (geometric mean of ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the geometric mean, 4000 draws):
 
 | arm | p | ratio | 95% interval |
 |---|---|---|---|
-| logrank | 1 | 1.09 (3/4 above 1) | 0.84 to 1.40 |
-| sqrt | 1 | 1.19 (3/4 above 1) | 0.93 to 1.53 |
+| logrank | 1 | 1.09 (3/4 above 1) | 0.85 to 1.41 |
+| sqrt | 1 | 1.19 (3/4 above 1) | 0.93 to 1.52 |
 | std-cvar | 1 | 0.96 (2/4 above 1) | 0.73 to 1.26 |
-| penalty | 1 | 4.10 (4/4 above 1) | 3.39 to 5.07 |
-| logrank | 2 | 1.15 (3/4 above 1) | 0.87 to 1.51 |
+| penalty | 1 | 4.10 (4/4 above 1) | 3.37 to 5.09 |
+| logrank | 2 | 1.15 (3/4 above 1) | 0.88 to 1.49 |
 | sqrt | 2 | 1.00 (3/4 above 1) | 0.75 to 1.33 |
-| std-cvar | 2 | 0.96 (1/4 above 1) | 0.73 to 1.27 |
-| penalty | 2 | 5.33 (4/4 above 1) | 4.37 to 6.66 |
+| std-cvar | 2 | 0.96 (1/4 above 1) | 0.73 to 1.25 |
+| penalty | 2 | 5.33 (4/4 above 1) | 4.36 to 6.66 |
+
+P_opt over all shots (what a time to solution counts) over the standard arm on the device, the same way:
+
+| arm | p | ratio | 95% interval |
+|---|---|---|---|
+| logrank | 1 | 1.10 (3/4 above 1) | 0.86 to 1.43 |
+| sqrt | 1 | 1.18 (3/4 above 1) | 0.92 to 1.53 |
+| std-cvar | 1 | 0.97 (1/4 above 1) | 0.73 to 1.25 |
+| penalty | 1 | 4.06 (4/4 above 1) | 3.32 to 5.02 |
+| logrank | 2 | 1.20 (4/4 above 1) | 0.92 to 1.58 |
+| sqrt | 2 | 1.03 (3/4 above 1) | 0.76 to 1.36 |
+| std-cvar | 2 | 1.00 (1/4 above 1) | 0.76 to 1.33 |
+| penalty | 2 | 5.92 (4/4 above 1) | 4.83 to 7.36 |
 
 Device post-selected P_opt per instance (uniform baseline in the last column):
 

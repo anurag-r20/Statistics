@@ -66,12 +66,32 @@ def boot_post(hits: np.ndarray, shots: np.ndarray, rng: np.random.Generator) -> 
     return smoothed(draws, shots[:, None])
 
 
+def paired_rows(dr: pd.DataFrame, hit_col: str, shot_col: str, rng: np.random.Generator) -> list[list]:
+    """Each arm over the standard arm, paired by (block, instance), so arms are compared within one job."""
+    rows = []
+    for p in sorted(dr.p.unique()):
+        dp = dr[dr.p == p].assign(unit=lambda x: x.block.astype(str) + "|" + x.name)
+        units = sorted(dp.unit.unique())
+        draws = {}
+        for a in ARMS:
+            x = dp[dp.arm == a].set_index("unit").loc[units]
+            hits, shots = x[hit_col].to_numpy(), x[shot_col].to_numpy()
+            draws[a] = (smoothed(hits, shots), boot_post(hits, shots, rng))
+        for a in ARMS[1:]:
+            point = draws[a][0] / draws["std"][0]
+            gm = np.exp(np.mean(np.log(draws[a][1] / draws["std"][1]), axis=0))
+            lo, hi = np.percentile(gm, [2.5, 97.5])
+            rows.append([a, p, geo_text(point), f"{lo:.2f} to {hi:.2f}"])
+    return rows
+
+
 def hardware_lines(sim: pd.DataFrame, t: pd.DataFrame) -> list[str]:
     """Block results on the device against the noisy simulation of the same circuits, by regime."""
     h = pd.read_json(RESULTS / "hardware.jsonl", lines=True)
     h["uniform"] = h.name.map(uniform_baseline(h.name.unique()))
     h["post_shots"] = np.round(h.hw_feasible_fraction * h.shots).astype(int)
     h["post_hits"] = np.round(h.hw_p_opt_post * h.post_shots).astype(int)
+    h["all_hits"] = np.round(h.hw_p_opt * h.shots).astype(int)
     h["p_vs_uniform"] = [binomtest(k, m, q, alternative="greater").pvalue if m else np.nan
                          for k, m, q in zip(h.post_hits, h.post_shots, h.uniform)]
     s = sim.set_index(["name", "arm", "p"])
@@ -101,24 +121,13 @@ def hardware_lines(sim: pd.DataFrame, t: pd.DataFrame) -> list[str]:
         lines += table(["arm", "p", "feasible fraction", "sim feasible fraction", "P_opt post", "P_opt post (M3)",
                         "sim P_opt post", "device / sim", "post / uniform", "beats uniform", "approx. ratio post"],
                        rows)
-        rows = []
-        for p in sorted(dr.p.unique()):
-            dp = dr[dr.p == p]
-            names = sorted(dp.name.unique())
-            draws = {}
-            for a in ARMS:
-                x = dp[dp.arm == a].set_index("name").loc[names]
-                hits, shots = x.post_hits.to_numpy(), x.post_shots.to_numpy()
-                draws[a] = (smoothed(hits, shots), boot_post(hits, shots, rng))
-            for a in ARMS[1:]:
-                point = draws[a][0] / draws["std"][0]
-                gm = np.exp(np.mean(np.log(draws[a][1] / draws["std"][1]), axis=0))
-                lo, hi = np.percentile(gm, [2.5, 97.5])
-                rows.append([a, p, geo_text(point), f"{lo:.2f} to {hi:.2f}"])
-        lines += ["Post-selected P_opt over the standard arm on the device, paired over instances (geometric mean of "
-                  "ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the geometric "
-                  f"mean, {BOOT} draws):", ""] + \
-            table(["arm", "p", "ratio", "95% interval"], rows)
+        lines += ["Post-selected P_opt over the standard arm on the device, paired over instances and blocks (geometric "
+                  "mean of ratios of (hits + 1/2) / (post-selected shots + 1); 95% shot-bootstrap interval of the "
+                  f"geometric mean, {BOOT} draws):", ""] + \
+            table(["arm", "p", "ratio", "95% interval"], paired_rows(dr, "post_hits", "post_shots", rng))
+        lines += ["P_opt over all shots (what a time to solution counts) over the standard arm on the device, the "
+                  "same way:", ""] + \
+            table(["arm", "p", "ratio", "95% interval"], paired_rows(dr, "all_hits", "shots", rng))
         per = dr.pivot_table(index="name", columns=["arm", "p"], values="hw_p_opt_post")
         lines += ["Device post-selected P_opt per instance (uniform baseline in the last column):", ""] + \
             table(["instance"] + [f"{a} p={p}" for a, p in per.columns] + ["uniform"],

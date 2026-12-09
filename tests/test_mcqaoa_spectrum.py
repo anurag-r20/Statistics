@@ -5,6 +5,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import aslinearoperator
 
+from mcqaoa.feasible import FeasibleSpace, XYMixer, complete_pairs
 from mcqaoa.spectrum import DENSE_MAX, band_gap_at, gap_at, lowest_two, minimum_band_gap, minimum_gap
 
 # Two levels: H_M = -X (ground energy -1) and f = (0, 1) give H(s) = [[0, -(1-s)], [-(1-s), s]], whose gap is
@@ -137,3 +138,24 @@ def test__minimum_band_gap__given_degenerate_bottom__stays_open_where_the_ordina
     assert ordinary.gap < 0.05
     assert band.final_gap == pytest.approx(0.5)
     assert band.gap > 0.2
+
+
+@pytest.mark.parametrize("eps", [1e-3, 1e-2, 1e-1], ids=["eps1e-3", "eps1e-2", "eps1e-1"])
+def test__gap_at__given_perturbed_costs__moves_by_at_most_twice_s_times_the_sup_error(eps: float) -> None:
+    """T5 (paper eq. weyl), metamorphic: replacing f by f + d moves each eigenvalue of H(s) by at most s ||d||_inf
+    (Weyl), so the gap moves by at most 2 s ||d||_inf at every s and the minimum gap by at most 2 ||d||_inf."""
+    # ARRANGE
+    rng = np.random.default_rng(7)
+    HM = XYMixer(FeasibleSpace(7, 3), complete_pairs(7)).hamiltonian().toarray()
+    f = rng.uniform(size=HM.shape[0])
+    d = rng.uniform(-eps, eps, size=f.size)
+    sup = float(np.max(np.abs(d)))
+    ss = np.linspace(0.0, 1.0, 101)
+
+    # ACT
+    exact = np.array([gap_at(HM, f, s) for s in ss])
+    moved = np.array([gap_at(HM, f + d, s) for s in ss])
+
+    # ASSERT
+    assert np.all(np.abs(moved - exact) <= 2 * ss * sup + 1e-12)
+    assert abs(moved.min() - exact.min()) <= 2 * sup + 1e-12
