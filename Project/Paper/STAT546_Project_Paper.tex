@@ -14,15 +14,19 @@
 
 \graphicspath{{../Figures/}}
 \setlength{\parindent}{1.2em}
-\setlength{\parskip}{1pt plus 1pt}
-\renewcommand{\arraystretch}{1.15}
+\setlength{\parskip}{2pt plus 1pt}
+\renewcommand{\arraystretch}{1.12}
 \setlength{\emergencystretch}{2em}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.85}
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{STAT 546 \textbar{} Final project \textbar{} Anurag Ramesh}
+\fancyhead[L]{STAT 546 \textbar{} Final Project \textbar{} Anurag Ramesh}
 \fancyhead[R]{December 2026}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
@@ -30,17 +34,18 @@
 \newcommand{\ind}{\mathbf{1}}
 \newcommand{\F}{\mathcal{F}_k}
 \DeclareMathOperator*{\argmin}{arg\,min}
-\newtheorem{proposition}{Proposition}
+\newtheorem{proposition}{Proposition}[section]
 
 \begin{document}
 
-{\LARGE\bfseries Multicanonical QAOA\par}
-\vspace{4pt}
-{\large Reweighting the cost Hamiltonian with a stochastic-approximation estimate of the density of states,
-for sensor placement in water distribution networks\par}
+\begin{center}
+{\Large\bfseries Stochastic Approximation Monte Carlo Cost Reweighting\\
+for Constrained Quantum Optimization\par}
 \vspace{6pt}
-{Anurag Ramesh, STAT 546, Purdue University\par}
-\vspace{8pt}
+{\normalsize Anurag Ramesh\par}
+{\small STAT 546, Purdue University \textbar{} December 2026\par}
+\end{center}
+\vspace{2pt}
 
 \begin{abstract}
 \noindent Adiabatic quantum optimization and the quantum approximate optimization algorithm (QAOA) slow down
